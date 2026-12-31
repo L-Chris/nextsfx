@@ -1,0 +1,15 @@
+[package]
+name = "tinysfx-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["json"]
+# JSON 表示（to_json/from_json）。关闭后 crate 无任何三方依赖，
+# 仍保留 Patch 结构、严格校验、二进制编解码与合成。
+json = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
