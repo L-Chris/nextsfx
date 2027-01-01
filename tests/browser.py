@@ -34,6 +34,9 @@ def check(page, url, temp, full):
 
     page.goto(url)
     done()
+    expect(loc("#language")).to_have_value("zh")
+    expect(loc("#language option")).to_have_text(["中文", "English"])
+    expect(loc("footer, .local")).to_have_count(0)
     expect(loc(".sample")).to_have_count(7)
     expect(loc("#filename")).to_have_text("laser.wav")
     expect(loc("#packed")).to_have_text("694 B")
@@ -118,8 +121,22 @@ def check_archmage(browser, url, all_sounds):
     loc = page.locator
     page.goto(url)
     expect(loc("html")).to_have_attribute("lang", "en")
+    expect(loc("#language")).to_have_value("en")
     expect(loc("#status")).to_have_text("Fit complete")
     assert len(requests) == 1 and requests[0].endswith("/laser.wav")
+
+    def change_browser_language(tag):
+        page.evaluate("""tag => {
+            Object.defineProperty(navigator, 'languages', { configurable: true, value: [tag] })
+            window.dispatchEvent(new Event('languagechange'))
+        }""", tag)
+
+    change_browser_language("zh-Hant")
+    expect(loc("#language")).to_have_value("zh")
+    expect(loc("#status")).to_have_text("拟合完成")
+    change_browser_language("fr-FR")
+    expect(loc("#language")).to_have_value("en")
+    expect(loc("#status")).to_have_text("Fit complete")
     for width, height in [(1400, 900), (390, 844)]:
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("""() => {
@@ -158,7 +175,9 @@ def check_archmage(browser, url, all_sounds):
     assert loc("#error").inner_text() == loss and loc("#value").input_value() == "0.360"
     page.reload()
     expect(loc("#status")).to_have_text("拟合完成")
-    loc("#language").select_option("auto")
+    change_browser_language("en-US")
+    expect(loc("#language")).to_have_value("zh")
+    loc("#language").select_option("en")
     expect(loc("#status")).to_have_text("Fit complete")
     assert page.evaluate("""async () => {
         const { detect } = await import('./i18n.js')

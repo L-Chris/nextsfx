@@ -3,9 +3,7 @@
 const english = {
   'nextsfx · 音效逆向合成': 'nextsfx · Inverse synthesis',
   音效逆向合成: 'Inverse synthesis',
-  本地处理: 'On device',
   语言: 'Language',
-  自动: 'Auto',
   'GitHub 源码': 'Source on GitHub',
   导出: 'Export',
   合成参数: 'Synth parameters',
@@ -91,7 +89,6 @@ const english = {
   压缩倍数: 'Ratio',
   拟合误差: 'Fit loss',
   合成耗时: 'Render time',
-  '样本来源与许可 ↗': 'Credits & licenses ↗',
   '无法加载音频引擎，请刷新重试': 'Engine unavailable. Reload to retry.',
   '无法运行拟合，请刷新重试': 'Fitting failed. Reload to retry.',
   '请选择 WAV、.sfx 或 JSON 文件': 'Choose a WAV, .sfx or JSON file.',
@@ -131,11 +128,12 @@ for (const attr of ['title', 'aria-label', 'placeholder']) {
     if (Object.hasOwn(english, key)) shell.push(() => el.setAttribute(attr, t(key)))
   }
 }
+// Only a manual selection overrides the browser's language preferences.
+let preference
 function apply() {
   language =
-    picker.value === 'auto'
-      ? detect(navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])
-      : picker.value
+    preference ?? detect(navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])
+  picker.value = language
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
   shell.forEach((fn) => fn())
   document.body.dataset.drop = t('松开以导入音效或参数')
@@ -143,19 +141,20 @@ function apply() {
 }
 try {
   const pref = localStorage.getItem(storage)
-  if (supported.includes(pref)) picker.value = pref
+  if (supported.includes(pref)) preference = pref
 } catch {
   /* Storage may be disabled. */
 }
 picker.onchange = () => {
+  preference = picker.value
   try {
-    localStorage.setItem(storage, picker.value)
+    localStorage.setItem(storage, preference)
   } catch {
     /* Use this session only. */
   }
   apply()
 }
 window.addEventListener('languagechange', () => {
-  if (picker.value === 'auto') apply()
+  if (!preference) apply()
 })
 apply()

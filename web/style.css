@@ -152,7 +152,6 @@ header {
 .top,
 h1,
 h2,
-.local,
 .tabs,
 #key {
   display: flex;
@@ -207,20 +206,6 @@ h2 i {
   font-size: 14px;
   color: #bbc4d2;
 }
-.local {
-  margin-left: auto;
-  font-size: 12px;
-  color: #a1acb9;
-  gap: 6px;
-  margin-right: 6px;
-}
-.local i {
-  color: var(--green);
-}
-.local svg {
-  width: 16px;
-  height: 16px;
-}
 .github {
   width: 38px;
   padding: 0;
@@ -270,6 +255,7 @@ main.wrap {
   grid-template-columns: clamp(222px, 19.8%, 290px) minmax(0, 1fr) clamp(264px, 23%, 345px);
   gap: var(--gap);
   margin-top: 24px;
+  padding-bottom: var(--pad);
 }
 .card {
   padding: var(--pad);
@@ -335,6 +321,7 @@ body.drag:after {
 }
 
 #language {
+  margin-left: auto;
   width: 98px;
   height: 36px;
 }
@@ -831,14 +818,6 @@ fieldset {
   font-size: 17px;
   font-weight: 550;
 }
-footer {
-  padding: 18px 2px 24px;
-  font-size: 11px;
-  color: var(--dim);
-}
-footer span span {
-  padding: 0 5px;
-}
 #notice {
   position: fixed;
   bottom: 28px;
@@ -974,14 +953,10 @@ footer span span {
   }
   .top {
     height: 58px;
-    gap: 9px;
+    gap: 6px;
   }
-  .subtitle,
-  .local {
+  .subtitle {
     display: none;
-  }
-  .github {
-    margin-left: auto;
   }
   .github,
   #export {
@@ -1011,18 +986,13 @@ footer span span {
     grid-column: 1/-1;
     grid-row: 2;
   }
-  .top {
-    gap: 6px;
-  }
   #language {
     width: 83px;
-    margin-left: auto;
     padding: 4px;
     font-size: 12px;
     height: 34px;
   }
-  .top .github {
-    margin-left: 0;
+  .github {
     width: 34px;
   }
   #export {
