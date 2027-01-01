@@ -18,11 +18,13 @@ def check(page, url, temp, full):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     loc = page.locator
-    expect.set_options(timeout=30000)
+    expect.set_options(timeout=120000)
 
     def done():
         expect(loc("#status")).to_have_text("拟合完成")
-        expect(loc("#progress")).to_have_text("96 / 96")
+        rounds = loc("#rounds").input_value()
+        expect(loc("#progress")).to_have_text(f"{rounds} / {rounds}")
+        expect(loc("#bar")).to_have_attribute("max", rounds)
 
     def download(fmt):
         loc("#export").click()
@@ -33,6 +35,8 @@ def check(page, url, temp, full):
         return path
 
     page.goto(url)
+    expect(loc("#rounds option")).to_have_text(["200", "500", "1000"])
+    expect(loc("#rounds")).to_have_value("500")
     done()
     expect(loc("#language")).to_have_value("zh")
     expect(loc("#language option")).to_have_text(["中文", "English"])
@@ -92,7 +96,9 @@ def check(page, url, temp, full):
     expect(loc("#status")).to_contain_text("已停止")
     expect(loc("#playB")).to_be_enabled()
     expect(loc("#export")).to_be_enabled()
-    loc("#rounds").select_option("96")
+    loc("#rounds").select_option("200")
+    loc("#fit").click()
+    done()
     if full:
         for budget in (256, 1024, 4096):
             loc(f'[data-budget="{budget}"]').click()
