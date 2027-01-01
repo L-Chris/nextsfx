@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-tinysfx-core.workspace = true
+tinysfx-core = { workspace = true, features = ["json"] }
 tinysfx-inverse.workspace = true
 wasm-bindgen = "=0.2.131"
 

@@ -19,12 +19,23 @@ function search({ samples, budget, rounds }) {
   optimize(samples, budget, rounds)
 }
 
+function downmix(channels) {
+  const mono = new Float32Array(channels[0].length)
+  for (let i = 0; i < mono.length; i++) {
+    let sum = 0
+    for (let c = 0; c < channels.length; c++) sum += channels[c][i]
+    if (!Number.isFinite(sum)) throw Error('无法解码 MP3，请检查文件或尝试其他浏览器')
+    mono[i] = sum / channels.length
+  }
+  return mono
+}
+
 onmessage = async ({ data: msg }) => {
   try {
     await (ready ??= init())
     if (msg.type === 'fit') return search(msg)
     if (msg.type === 'input') {
-      const samples = wav(msg.bytes)
+      const samples = msg.channels ? downmix(msg.channels) : wav(msg.bytes)
       const spectrum = plot(samples)
       postMessage({ id: msg.id, samples, spectrum }, [samples.buffer, spectrum.buffer])
       return

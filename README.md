@@ -3,17 +3,17 @@
 > [!IMPORTANT]
 > **初版由 Qwen 4 开发**。SFX2 逆向算法、合成器和对比页由 Codex 开发。
 
-**[在线打开 nextsfx](https://l-chris.github.io/nextsfx/)** · [新旧版对比试听](https://l-chris.github.io/nextsfx/compare.html#archmage/charge) · [样本来源](samples/README.md) · [测试报告](docs/REPORT.md) · [SFX2 格式](crates/core/FORMAT.md)
+**[在线打开 nextsfx](https://l-chris.github.io/nextsfx/)** · [播放测速](https://l-chris.github.io/nextsfx/player.html) · [新旧版对比试听](https://l-chris.github.io/nextsfx/compare.html#archmage/charge) · [样本来源](samples/README.md) · [测试报告](docs/REPORT.md) · [SFX2 格式](crates/core/FORMAT.md)
 
-把 0.1 到 5 秒的 WAV 音效拟合成可编辑的正弦、噪声和瞬态参数。网页通过 WebAssembly 运行 Rust 算法，音频留在浏览器里。导出的 `.sfx` 只含参数，在另一台设备上也可以独立合成。
+把 0.1 到 5 秒的 WAV 或 MP3 音效拟合成可编辑的正弦、噪声和瞬态参数。网页通过 WebAssembly 运行 Rust 算法，音频留在浏览器里。导出的 `.sfx` 只含参数，在另一台设备上也可以独立合成。
 
-**文件格式已更新为 SFX2。** 当前版无法读取旧版 .sfx 和 JSON。请保留原始 WAV，用新版重新拟合。已有 SFX1 文件可用 [旧版源码](https://github.com/L-Chris/nextsfx/tree/b10ae27) 构建后导出 WAV。
+**文件格式已更新为 SFX2。** 当前版无法读取旧版 .sfx 和 JSON。请保留原始音频，用新版重新拟合。已有 SFX1 文件可用 [旧版源码](https://github.com/L-Chris/nextsfx/tree/b10ae27) 构建后导出 WAV。
 
 ## 在浏览器里试听
 
 页面按浏览器偏好顺序选择中文或英文，都不匹配时使用英文。页首显示当前语言。手动切换中文或 English 后，浏览器会记住选择。切换语言保留当前音效、参数和拟合进度。
 
-1. 打开页面后默认运行「激光射击」。可选择「示例」中的七段基准音效、切换到「大魔法师」的 125 段游戏音效，或拖入本地 WAV。支持分组筛选和中英文名称、文件名搜索。手机上可以横向滑动音效列表。
+1. 打开页面后默认运行「激光射击」。可选择「示例」中的七段基准音效、切换到「大魔法师」的 125 段游戏音效，或选择、拖入本地 WAV / MP3。支持分组筛选和中英文名称、文件名搜索。手机上可以横向滑动音效列表。
 2. 切换 **256 B / 1 KB / 4 KB**，网页会按新预算重新拟合。默认迭代 **500** 轮，也可以选择 **200** 或 **1000** 轮，再点「开始拟合」。点击「停止优化」或按 Esc 可保留已收到的最佳解。
 3. 点击「播放原声」和「播放合成」，用 **A/B** 在相同位置切换。点波形跳转，点循环图标反复试听。快捷键 A 和 B 分别控制原声和合成，S 切换，L 循环。
 4. 「频谱对比」按对数频率显示平均幅度，「拟合损失」显示每轮最佳值。所有分量共同发声。右侧选择要编辑的分量，可以拖动包络、调整频率或修改瞬态的位置、起音和释放。纹理噪声旁的「调制」可切换到速率、深度、相位和带通模式。
@@ -21,7 +21,33 @@
 
 「版本对比」提供 17 组预先拟合的样例，统一使用 1 KB 和 500 轮。可以从[蓄力](https://l-chris.github.io/nextsfx/compare.html#archmage/charge)和[电流](https://l-chris.github.io/nextsfx/compare.html#archmage/current)开始，点原声、旧版或新版，在同一播放位置来回切换。两版都用旧版指标评分，和编辑器显示的新损失有差异。
 
-需要支持 WebAssembly SIMD、模块化 Web Worker 和 Web Audio 的现代浏览器。应用不依赖账号或计算服务器。页面本身和公开测试样本由 GitHub Pages 提供。
+MP3（最多 2 MiB）使用浏览器原生解码，音频不会上传。对带有效 [Xing / Info 和编码延迟信息](https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/mp3dec.c)的文件，会检查浏览器是否保留了填充并按需裁剪。没有可用标记的文件以实际解码时长为准。压缩倍数使用导入文件的实际大小。
+
+编辑器需要支持 WebAssembly SIMD、模块化 Web Worker 和 Web Audio 的现代浏览器。应用不依赖账号或计算服务器。页面本身和公开测试样本由 GitHub Pages 提供。
+
+## 在游戏里播放 SFX2
+
+下载单文件 [nextsfx.js](https://l-chris.github.io/nextsfx/nextsfx.js) 并与导出的音效一起托管。模块不依赖 WASM、编辑器、原始音频或第三方包。下面的代码在用户点击时解锁 Web Audio，只生成一次缓冲区，之后复用它。可在有 `<button id="play">播放</button>` 的页面中使用。
+
+```html
+<script type="module">
+  import { loadSfx, playSfx } from './nextsfx.js'
+  const clip = await fetch('./button.sfx')
+  if (!clip.ok) throw Error('Could not load button.sfx')
+  const bytes = await clip.arrayBuffer()
+  let audio, buffer
+  document.querySelector('#play').onclick = async () => {
+    audio ??= new AudioContext()
+    await audio.resume()
+    buffer ??= loadSfx(audio, bytes)
+    playSfx(audio, buffer)
+  }
+</script>
+```
+
+`render(bytes)` 接受 Uint8Array 或 ArrayBuffer，返回 24 kHz 单声道 Float32Array，也可直接在 Worker 内调用。遇到非法 SFX2 会抛出 RangeError。`loadSfx(context, bytes)` 返回 AudioBuffer，`playSfx(context, buffer, output)` 返回可停止的 AudioBufferSourceNode。多个声音可以同时播放。大量素材建议预加载并在 Worker 中合成，减少首次点击时的等待。
+
+在[浏览器测速页](https://l-chris.github.io/nextsfx/player.html)可用自己的 .sfx 或 17 个内置样例，对比 JS 和 Rust WASM 的耗时和输出，点击对应按钮切换试听。仅比较参数解码与合成。计时方法和实测值见[播放性能报告](docs/PLAYERS.md)。编辑器继续使用 Rust + WASM 做分析与合成。
 
 ## 本地 Web 开发
 
@@ -94,13 +120,14 @@ cargo run --release --locked -p nextsfx-check -- 500
 
 ```sh
 python -m pip install playwright==1.66.1
-python -m playwright install chromium
+python -m playwright install chromium webkit
+python tests/players.py
 python tests/browser.py --full
 python tests/browser.py --game
 python tests/browser.py --url https://l-chris.github.io/nextsfx/
 ```
 
-默认测试覆盖中英文、语言回退、独立参数导入、编辑、播放、下载和切换爆炸音效时的页面高度。`--full` 测试原始七段音效的三档预算。`--game` 逐一拟合 125 个游戏样本。构建时由 `scripts/catalog.py` 校验 WAV、生成波形缩略图和时长，页面只在选择对应音效时加载完整音频。
+默认测试覆盖 JS 和 Rust 输出一致性、MP3 拖拽和选择、中英文、语言回退、独立参数导入、编辑、播放、下载和切换爆炸音效时的页面高度。`--full` 测试原始七段音效的三档预算。`--game` 逐一拟合 125 个游戏样本。构建时由 `scripts/catalog.py` 校验 WAV、生成波形缩略图和时长，页面只在选择对应音效时加载完整音频。
 
 [Web 工作流](.github/workflows/pages.yml) 在 Ubuntu 上运行 Rust 检查、WASM 构建和 Chromium 验收。只有 main 的成功构建会将 `target/site` 发布到 GitHub Pages。仓库 Pages 来源选择 GitHub Actions。无需提交编译产物。
 
@@ -110,6 +137,8 @@ python tests/browser.py --url https://l-chris.github.io/nextsfx/
 | --- | --- |
 | [crates/core](crates/core) | 参数、确定性合成、SFX2 编解码与 JSON |
 | [crates/inverse](crates/inverse) | WAV 下混与重采样、STFT、初始估计、损失与优化 |
+| [web/nextsfx.js](web/nextsfx.js) | 独立纯 JS 播放器，包含 SFX2 解码、合成和 Web Audio 播放 |
+| [crates/player](crates/player) | 仅解码和合成的 Rust WASM 播放器 |
 | [crates/web](crates/web) | Rust 算法的 WebAssembly 接口 |
 | [web](web) | 静态页面、浏览器音频、独立的拟合与渲染工作线程 |
 | [tests](tests) | 浏览器验收、独立测量与文件往返测试 |

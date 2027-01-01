@@ -3,6 +3,7 @@ import { library, label, selectSample } from './library.js'
 import { icon } from './icons.js'
 import { waveform, chart } from './plots.js'
 import { player } from './audio.js'
+import { decodeMp3 } from './mp3.js'
 import { editor } from './editor.js'
 import { worker, rpcWorker } from './rpc.js'
 
@@ -234,6 +235,14 @@ async function readWav(bytes) {
   const data = await render({ type: 'input', bytes })
   return { ...data, peak: peakOf(data.samples), size: bytes.byteLength }
 }
+// The browser decodes MP3 asynchronously at the engine's target rate.
+// decodeAudioData detaches its input, so retain the original compressed size.
+async function readMp3(bytes) {
+  const size = bytes.byteLength
+  const channels = await decodeMp3(bytes)
+  const data = await render({ type: 'input', channels })
+  return { ...data, peak: peakOf(data.samples), size }
+}
 async function openFile(file) {
   if (!file) return
   loading?.abort()
@@ -241,16 +250,19 @@ async function openFile(file) {
   const id = ++loadId
   try {
     const ext = file.name.split('.').pop().toLowerCase()
-    const max = { wav: 64 * 1024 * 1024, json: 1024 * 1024, sfx: 4096 }[ext]
-    if (typeof max !== 'number') throw Error('请选择 WAV、.sfx 或 JSON 文件')
+    const max = { wav: 64 * 1024 * 1024, mp3: 2 * 1024 * 1024, json: 1024 * 1024, sfx: 4096 }[ext]
+    if (typeof max !== 'number') throw Error('请选择 WAV、MP3、.sfx 或 JSON 文件')
     if (file.size > max) throw Error('文件过大，请检查时长或参数预算')
     const bytes = new Uint8Array(await file.arrayBuffer())
+    if (id !== loadId) return
     if (ext === 'sfx' && String.fromCharCode(...bytes.slice(0, 4)) === 'SFX1')
       throw Error('旧版 SFX1 文件需要用原声重新拟合')
     const data =
       ext === 'wav'
         ? await readWav(bytes)
-        : await render(ext === 'sfx' ? { bytes } : { text: new TextDecoder().decode(bytes) })
+        : ext === 'mp3'
+          ? await readMp3(bytes)
+          : await render(ext === 'sfx' ? { bytes } : { text: new TextDecoder().decode(bytes) })
     if (id === loadId) load(data, file.name, file.name)
   } catch (e) {
     if (id === loadId) notice(e)

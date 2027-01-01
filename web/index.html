@@ -17,6 +17,15 @@
       <div class="wrap top">
         <h1><i data-icon="logo"></i>next<em>sfx</em></h1>
         <span class="subtitle">音效逆向合成</span>
+        <a
+          class="players-link"
+          href="./player.html"
+          target="_blank"
+          rel="noopener"
+          title="播放引擎对比"
+          aria-label="播放引擎对比"
+          ><i data-icon="wave"></i><span>播放测速</span></a
+        >
         <select id="language" aria-label="语言" title="语言">
           <option value="zh">中文</option>
           <option value="en">English</option>
@@ -45,10 +54,9 @@
     <main class="wrap">
       <aside class="library card">
         <h2><i data-icon="folder"></i>音效库</h2>
-        <input id="file" type="file" hidden accept=".wav,.sfx,.json" />
+        <input id="file" type="file" hidden accept=".wav,.mp3,audio/mpeg,.sfx,.json" />
         <button id="import">
-          <i data-icon="upload"></i><strong>导入文件</strong
-          ><span>点击或拖入 WAV / SFX / JSON</span>
+          <i data-icon="upload"></i><strong>导入文件</strong><span>WAV / MP3 / SFX / JSON</span>
         </button>
         <div class="banks">
           <button id="examples" aria-pressed="true">示例 <small>7</small></button>
@@ -59,7 +67,7 @@
           <input type="search" id="search" placeholder="搜索音效" aria-label="搜索音效" />
         </div>
         <div id="samples" aria-label="音效列表"></div>
-        <div class="note">支持 0.1 – 5 秒 WAV 音效<br />自动转换为 24 kHz 单声道</div>
+        <div class="note">支持 0.1 – 5 秒音效<br />自动转换为 24 kHz 单声道</div>
       </aside>
       <div class="center">
         <section class="card scope">

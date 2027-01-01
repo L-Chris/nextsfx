@@ -6,7 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-tinysfx-core.workspace = true
+tinysfx-core = { workspace = true, features = ["json"] }
 tinysfx-inverse.workspace = true
 hound.workspace = true
 rustfft.workspace = true

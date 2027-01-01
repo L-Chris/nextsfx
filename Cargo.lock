@@ -49,6 +49,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nextsfx-player"
+version = "0.1.0"
+dependencies = [
+ "tinysfx-core",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "nextsfx-web"
 version = "0.1.0"
 dependencies = [

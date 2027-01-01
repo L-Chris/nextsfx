@@ -56,6 +56,28 @@ def check(page, url, temp, full):
     expect(loc("#playB")).to_have_class("violet playing")
     loc("#playB").click()
     loc("#loop").click()
+    # Exercise the file picker and native drag/drop with a stereo MP3, then
+    # verify a bad file cannot replace the last usable result.
+    mp3 = ROOT / "tests/fixtures/button.mp3"
+    assert ".mp3" in loc("#file").get_attribute("accept")
+    loc("#file").set_input_files(mp3)
+    expect(loc("#title")).to_have_text(mp3.name, timeout=15000)
+    done()
+    expect(loc("#sourceSize")).to_have_text(f"{mp3.stat().st_size / 1024:.1f} KB")
+    assert download("sfx").read_bytes()[:4] == b"SFX2"
+    with wave.open(str(download("wav"))) as pcm:
+        assert pcm.getframerate() == 24000 and pcm.getnframes() == 6240
+    page.evaluate("""array => {
+        const dataTransfer = new DataTransfer()
+        dataTransfer.items.add(new File([new Uint8Array(array)], 'drop.MP3', {type:'audio/mpeg'}))
+        window.dispatchEvent(new DragEvent('drop', {dataTransfer}))
+    }""", list(mp3.read_bytes()))
+    expect(loc("#title")).to_have_text("drop.MP3", timeout=15000)
+    done()
+    loc("#file").set_input_files({"name": "broken.mp3", "mimeType": "audio/mpeg", "buffer": b"bad"})
+    expect(loc("#notice")).to_contain_text("MP3", timeout=10000)
+    expect(loc("#title")).to_have_text("drop.MP3")
+    expect(loc("#playB")).to_be_enabled()
     loc("#file").set_input_files(ROOT / "samples/metal.wav")
     expect(loc("#title")).to_have_text("metal.wav")
     done()
@@ -270,6 +292,48 @@ def check_archmage(browser, url, all_sounds):
     print("Localization, library and stable layout checks passed")
 
 
+def check_players(browser, url):
+    page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    loc = page.locator
+    player_url = url.rstrip("/") + "/player.html#archmage/charge"
+    page.goto(player_url)
+    expect(loc("#again")).to_be_enabled()
+    expect(loc("#jsMs")).to_contain_text("ms")
+    expect(loc("#rustMs")).to_contain_text("ms")
+    for side in ["js", "rust"]:
+        loc("#" + side).click()
+        expect(loc("#" + side)).to_have_attribute("aria-pressed", "true")
+    loc("#stop").click()
+    with page.expect_download() as event:
+        loc("a.download").click()
+    assert event.value.path().read_bytes() == (ROOT / "web/nextsfx.js").read_bytes()
+    loc("#run").click()
+    expect(loc("#batchProgress")).to_be_visible()
+    loc("#run").click()
+    expect(loc("#batchProgress")).to_be_hidden()
+    loc("#file").set_input_files(ROOT / "samples/pairs/current-after.sfx")
+    expect(loc("#choice")).to_have_value("file")
+    expect(loc("#again")).to_be_enabled()
+    expect(loc("#info")).to_contain_text("960 B")
+    loc("#language").select_option("zh")
+    expect(loc("#again")).to_have_text("重新测速")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    report = page.evaluate((ROOT / "tests/playback.js").read_text())
+    assert report["cases"] == 41
+    print("JS and Rust playback checks", report)
+    # JS remains playable when the network disallows all WASM downloads.
+    page.route("**/*.wasm", lambda route: route.abort())
+    page.reload()
+    expect(loc("#message")).to_contain_text("Rust 不可用", timeout=20000)
+    loc("#js").click()
+    expect(loc("#js")).to_have_attribute("aria-pressed", "true")
+    expect(loc("#rust")).to_be_disabled()
+    assert not errors, errors
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url")
@@ -287,6 +351,7 @@ def main():
         try:
             check(browser.new_page(locale="zh-CN"), args.url, Path(temp), args.full)
             check_archmage(browser, args.url, args.game)
+            check_players(browser, args.url)
         finally:
             browser.close()
 
