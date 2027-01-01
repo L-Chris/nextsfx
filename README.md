@@ -1,5 +1,7 @@
 # resfx
 
+<a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX-DO-FFB003.svg" alt="LINUX DO"></a>
+
 > [!IMPORTANT]
 > **初版由 Qwen 4 开发**。SFX 逆向算法、合成器和对比页由 Codex 开发。
 
@@ -147,3 +149,7 @@ python tests/browser.py --url https://l-chris.github.io/resfx/
 ## 许可
 
 代码和原创测试信号采用 [MIT](LICENSE) 许可。两份录音采用 CC0。《大魔法师》音效保留原有权利归属。来源和裁剪区间详见[样本说明](samples/README.md)。
+
+## 鸣谢
+
+- [Linux.do](https://linux.do)
