@@ -1,18 +1,11 @@
+import { language, t } from './i18n.js'
+import { library, label, selectSample } from './library.js'
 import { icon } from './icons.js'
 import { waveform, chart } from './plots.js'
 import { player } from './audio.js'
 import { editor } from './editor.js'
 
 const $ = (id) => document.getElementById(id)
-const presets = [
-  ['metal', '金属敲击'],
-  ['glass', '玻璃碰撞'],
-  ['button', '按钮提示音'],
-  ['laser', '激光射击'],
-  ['explosion', '爆炸'],
-  ['wind', '风声'],
-  ['magic', '魔法释放'],
-]
 const worker = () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' })
 const bytesFor = { B256: 256, K1: 1024, K4: 4096 }
 const fmtSize = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B')
@@ -31,7 +24,17 @@ let job,
   noticeTimer,
   activeSample
 function notice(message) {
-  $('notice').textContent = String(message)
+  const error = String(message)
+  let text = t(error)
+  if (language === 'en' && /[一-鿿]/.test(text))
+    text = t(error.includes('WAV') ? '无法读取音频' : '无法读取参数文件')
+  if (
+    language === 'zh' &&
+    /sfx|invalid|unknown field|expected|non-canonical|magic|budget|truncated/i.test(error) &&
+    !/[一-鿿]/.test(error)
+  )
+    text = t('无法读取参数文件')
+  $('notice').textContent = text
   $('notice').hidden = false
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 5000)
@@ -60,11 +63,11 @@ function rpcWorker() {
 const render = rpcWorker()
 const duration = () => (original ?? result)?.samples.length / 24000 || 0
 let lastTransport = ''
-const sound = player((side, playing, t, loop) => {
+const sound = player((side, playing, seconds, loop) => {
   const d = duration()
-  $('time').textContent = t.toFixed(3) + ' / ' + d.toFixed(3) + ' s'
-  $('cursor').hidden = !t
-  $('cursor').style.left = (d ? (100 * t) / d : 0) + '%'
+  $('time').textContent = seconds.toFixed(3) + ' / ' + d.toFixed(3) + ' s'
+  $('cursor').hidden = !seconds
+  $('cursor').style.left = (d ? (100 * seconds) / d : 0) + '%'
   if (lastTransport === side + playing + loop) return
   lastTransport = side + playing + loop
   $('loop').setAttribute('aria-pressed', loop)
@@ -73,7 +76,7 @@ const sound = player((side, playing, t, loop) => {
       on = side === key && playing
     btn.classList.toggle('playing', on)
     btn.querySelector('i').innerHTML = icon(on ? 'pause' : 'play')
-    btn.querySelector('span').textContent = (on ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成')
+    btn.querySelector('span').textContent = t((on ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成'))
   }
 }, notice)
 
@@ -85,8 +88,8 @@ function drawChart() {
 }
 function draw() {
   const peak = Math.max(original?.peak ?? 0, result?.peak ?? 0)
-  waveform($('waveA'), original?.samples, false, false, peak)
-  waveform($('waveB'), result?.samples, false, false, peak)
+  waveform($('waveA'), original?.samples, peak)
+  waveform($('waveB'), result?.samples, peak)
   const ticks = Array.from({ length: 6 }, (_, i) => {
     const span = document.createElement('span')
     span.textContent = ((i * duration()) / 5).toFixed(2) + 's'
@@ -104,7 +107,7 @@ function update() {
   $('switch').disabled = !original || !result
   $('fit').disabled = !original
   $('fit').classList.toggle('stopping', !!job)
-  $('fit').querySelector('span').textContent = job ? '停止优化' : '开始拟合'
+  $('fit').querySelector('span').textContent = t(job ? '停止优化' : '开始拟合')
   $('fit').querySelector('i').innerHTML = icon(job ? 'stop' : 'spark')
   $('rounds').disabled = !!job || !original
   $('reset').disabled = !saved || !!job
@@ -122,7 +125,8 @@ function update() {
   draw()
 }
 function status(label, step = 0, total = 0) {
-  $('status').textContent = label
+  $('status').dataset.message = label
+  $('status').textContent = t(label)
   $('progress').textContent = total ? step + ' / ' + total : ''
   $('bar').max = total || 1
   $('bar').value = step
@@ -220,13 +224,6 @@ $('budgets').onclick = ({ target }) => {
   fit()
 }
 
-function selectSample(name) {
-  activeSample = name
-  for (const b of $('samples').children) {
-    b.setAttribute('aria-pressed', b.dataset.id === name)
-    waveform(b.querySelector('canvas'), b.pcm, b.dataset.id === name, true)
-  }
-}
 function load(data, name, label, sample) {
   menu(false)
   invalidate()
@@ -234,6 +231,7 @@ function load(data, name, label, sample) {
   history = []
   title = label
   filename = name
+  activeSample = sample
   selectSample(sample)
   original = data.patch ? null : data
   result = saved = null
@@ -253,6 +251,8 @@ async function readWav(bytes) {
 }
 async function openFile(file) {
   if (!file) return
+  loading?.abort()
+  $('samples').removeAttribute('aria-busy')
   const id = ++loadId
   try {
     const ext = file.name.split('.').pop().toLowerCase()
@@ -286,46 +286,45 @@ window.ondrop = (e) => {
   document.body.classList.remove('drag')
   openFile(e.dataTransfer.files[0])
 }
-for (const [id, label] of presets) {
-  const b = document.createElement('button')
-  b.className = 'sample'
-  b.dataset.id = id
-  b.innerHTML = '<canvas aria-hidden="true"></canvas><span></span><span class="duration">…</span>'
-  b.children[1].textContent = label
-  $('samples').append(b)
-  let pending
-  function request() {
-    pending ??= fetch('./samples/' + id + '.wav')
-      .then(async (res) => {
-        if (!res.ok) throw Error('无法加载 ' + label)
-        const data = await readWav(new Uint8Array(await res.arrayBuffer()))
-        b.pcm = data.samples
-        b.lastChild.textContent = (data.samples.length / 24000).toFixed(2) + 's'
-        waveform(b.firstChild, b.pcm, id === activeSample, true)
-        return data
-      })
-      .catch((e) => {
-        pending = null
-        b.lastChild.textContent = '重试'
-        throw e
-      })
-    return pending
-  }
-  b.onclick = async () => {
-    const seq = ++loadId
-    try {
-      const input = await request()
-      if (seq === loadId) load(input, id + '.wav', label, id)
-    } catch (e) {
-      if (seq === loadId) {
-        notice(e)
-        status('请重试或导入文件')
-      }
+let loading
+library(async (id) => {
+  const seq = ++loadId
+  loading?.abort()
+  loading = new AbortController()
+  const list = $('samples')
+  list.setAttribute('aria-busy', 'true')
+  try {
+    const response = await fetch('./samples/' + id + '.wav', { signal: loading.signal })
+    if (!response.ok) throw Error(t('无法加载音效'))
+    const data = await readWav(new Uint8Array(await response.arrayBuffer()))
+    if (seq === loadId) load(data, id.replace('/', '-') + '.wav', label(id), id)
+  } catch (e) {
+    if (seq === loadId) {
+      notice(e)
+      if (!original && !result) status('请重试或导入文件')
     }
+  } finally {
+    if (seq === loadId) list.removeAttribute('aria-busy')
   }
-  if (id === 'laser') b.click()
-  else request().catch(() => {})
-}
+})
+
+window.addEventListener('nextsfx-language', () => {
+  if (activeSample) title = label(activeSample)
+  const msg = $('status').dataset.message
+  if (msg) $('status').textContent = t(msg)
+  for (const key of ['A', 'B']) {
+    const btn = $('play' + key)
+    btn.querySelector('span').textContent = t(
+      (btn.classList.contains('playing') ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成'),
+    )
+  }
+  $('graph').title = t(
+    showLoss ? '横轴为迭代轮次，纵轴为历史最佳损失' : '横轴为频率 (Hz)，纵轴为幅度 (dBFS)',
+  )
+  $('notice').hidden = true
+  edit.translate()
+  update()
+})
 
 $('playA').onclick = () => sound.play('A', true)
 $('playB').onclick = () => sound.play('B', true)
@@ -336,9 +335,9 @@ for (const el of [$('waveA'), $('waveB')])
 for (const tab of ['spectrum', 'loss'])
   $(tab).onclick = () => {
     showLoss = tab === 'loss'
-    $('graph').title = showLoss
-      ? '横轴为迭代轮次，纵轴为历史最佳损失'
-      : '横轴为频率 (Hz)，纵轴为幅度 (dBFS)'
+    $('graph').title = t(
+      showLoss ? '横轴为迭代轮次，纵轴为历史最佳损失' : '横轴为频率 (Hz)，纵轴为幅度 (dBFS)',
+    )
     $('key').hidden = showLoss
     $('delta').hidden = !showLoss
     $('loss').setAttribute('aria-pressed', showLoss)
@@ -416,7 +415,6 @@ const observer = new ResizeObserver(() => {
   resizeFrame = requestAnimationFrame(() => {
     draw()
     edit.draw()
-    selectSample(activeSample)
   })
 })
 for (const id of ['waveA', 'graph', 'points', 'samples']) observer.observe($(id))

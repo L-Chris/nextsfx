@@ -18,6 +18,11 @@
         <h1><i data-icon="logo"></i>next<em>sfx</em></h1>
         <span class="subtitle">音效逆向合成</span>
         <span class="local"><i data-icon="shield"></i>本地处理</span>
+        <select id="language" aria-label="语言" title="语言">
+          <option value="auto">自动</option>
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
         <a
           class="github"
           href="https://github.com/L-Chris/nextsfx"
@@ -46,8 +51,15 @@
         <button id="import">
           <i data-icon="upload"></i><strong>导入文件</strong><span>点击或拖入 WAV / SFX / JSON</span>
         </button>
-        <div class="section-label">测试音效 <small>07</small></div>
-        <div id="samples"></div>
+        <div class="banks">
+          <button id="examples" aria-pressed="true">示例 <small>7</small></button>
+          <button id="archmage" aria-pressed="false">大魔法师 <small>125</small></button>
+        </div>
+        <div class="filters">
+          <select id="group" aria-label="音效分类"></select>
+          <input type="search" id="search" placeholder="搜索音效" aria-label="搜索音效" />
+        </div>
+        <div id="samples" aria-label="音效列表"></div>
         <div class="note">支持 0.1 – 5 秒 WAV 音效<br />自动转换为 24 kHz 单声道</div>
       </aside>
       <div class="center">

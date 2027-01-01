@@ -9,7 +9,9 @@
 
 ## 在浏览器里试听
 
-1. 打开页面后默认运行「激光射击」示例。选择左侧七段音效之一，或拖入本地 WAV。手机上可以横向滑动列表。
+页面按浏览器偏好顺序选择中文或英文。都不匹配时使用英文。页首可以切换为中文、English 或自动，手动偏好保存在本机。切换语言保留当前音效、参数和拟合进度。
+
+1. 打开页面后默认运行「激光射击」。可选择「示例」中的七段基准音效、切换到「大魔法师」的 125 段游戏音效，或拖入本地 WAV。支持分组筛选和中英文名称、文件名搜索。手机上可以横向滑动音效列表。
 2. 切换 **256 B / 1 KB / 4 KB**，网页会按新预算重新拟合。想让优化器运行更久，可以调整迭代次数再点「开始拟合」。点击「停止优化」或按 Esc 可保留已收到的最佳解。
 3. 点击「播放原声」和「播放合成」，用 **A/B** 在相同位置切换。点波形跳转，点循环图标反复试听。快捷键 A 和 B 分别控制原声和合成，S 切换，L 循环。
 4. 「频谱对比」按对数频率显示平均幅度，「拟合损失」显示每轮最佳值。右侧可以选振荡器或噪声层，修改频率、衰减、相位和噪声参数。切换振幅包络或频率曲线，拖动控制点或输入数值。时间点在起音处更密集。
@@ -86,8 +88,11 @@ cargo run --release --locked -p nextsfx-check -- 96
 python -m pip install playwright==1.66.1
 python -m playwright install chromium
 python tests/browser.py --full
+python tests/browser.py --game
 python tests/browser.py --url https://l-chris.github.io/nextsfx/
 ```
+
+默认测试覆盖中英文、语言回退、独立参数导入、编辑、播放、下载和切换爆炸音效时的页面高度。`--full` 测试原始七段音效的三档预算。`--game` 逐一拟合 125 个游戏样本。构建时由 `scripts/catalog.py` 校验 WAV、生成波形缩略图和时长，页面只在选择对应音效时加载完整音频。
 
 [Web 工作流](.github/workflows/pages.yml) 在 Ubuntu 上运行 Rust 检查、WASM 构建和 Chromium 验收。只有 main 的成功构建会将 `target/site` 发布到 GitHub Pages。仓库 Pages 来源选择 GitHub Actions。无需提交编译产物。
 
@@ -103,4 +108,4 @@ python tests/browser.py --url https://l-chris.github.io/nextsfx/
 
 ## 许可
 
-代码和原创测试信号采用 [MIT](LICENSE) 许可。两份录音采用 CC0，来源和裁剪区间详见[样本说明](samples/README.md)。
+代码和原创测试信号采用 [MIT](LICENSE) 许可。两份录音采用 CC0。《大魔法师》音效保留原有权利归属。来源和裁剪区间详见[样本说明](samples/README.md)。

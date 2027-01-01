@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 const mint = '#5de6be',
   lilac = '#b49aff',
   grid = '#242b36'
@@ -23,20 +24,16 @@ function line(c, x, y, x2, y2, color = grid) {
   c.stroke()
 }
 
-export function waveform(el, x, active = false, mini = false, peak = 0) {
+export function waveform(el, x, peak) {
   const { ctx: c, w, h } = surface(el)
   if (!w || !h) return
-  const y = mini ? h / 2 : h / 2 + 7
-  const color = mini ? (active ? mint : '#8190a8') : el.id === 'waveA' ? mint : lilac
-  if (!mini) {
-    for (let i = 1; i < 20; i++) line(c, (i * w) / 20, 0, (i * w) / 20, h, i % 4 ? '#181e27' : '#242c38')
-    line(c, 0, y, w, y, color + '66')
-  }
+  const y = h / 2 + 7
+  const color = el.id === 'waveA' ? mint : lilac
+  for (let i = 1; i < 20; i++) line(c, (i * w) / 20, 0, (i * w) / 20, h, i % 4 ? '#181e27' : '#242c38')
+  line(c, 0, y, w, y, color + '66')
   if (!x) return
-  // Peak preservation keeps short attacks visible even on narrow screens.
-  if (!peak) for (const v of x) peak = Math.max(0.001, peak, Math.abs(v))
-  const scale = (mini ? h * 0.46 : (h - 31) * 0.46) / peak
-  const step = mini ? 3 : 1
+  const scale = ((h - 31) * 0.46) / peak,
+    step = 1
   c.fillStyle = color
   for (let px = 0; px < w; px += step) {
     let low = 0,
@@ -46,10 +43,7 @@ export function waveform(el, x, active = false, mini = false, peak = 0) {
       low = Math.min(low, x[k])
       high = Math.max(high, x[k])
     }
-    if (mini) {
-      const height = Math.max(2, h * 0.9 * Math.sqrt(Math.min(1, (high - low) / (2 * peak))))
-      c.fillRect(px, y - height / 2, 1.7, height)
-    } else c.fillRect(px, y - high * scale, 1, Math.max(1, (high - low) * scale))
+    c.fillRect(px, y - high * scale, 1, Math.max(1, (high - low) * scale))
   }
 }
 
@@ -109,7 +103,7 @@ export function chart(el, a, b, history, loss) {
     )
     if (!history.length) {
       c.textAlign = 'center'
-      c.fillText('开始拟合后显示误差变化', x0 + dx / 2, y0 + dy / 2)
+      c.fillText(t('开始拟合后显示误差变化'), x0 + dx / 2, y0 + dy / 2)
     }
     return
   }

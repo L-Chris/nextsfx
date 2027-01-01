@@ -1,0 +1,146 @@
+# Basenames without an extension, Chinese label, English label
+[精选示例|Examples]
+metal 金属敲击 Metal strike
+glass 玻璃碰撞 Glass clink
+button 按钮提示音 Button
+laser 激光射击 Laser
+explosion 爆炸 Explosion
+wind 风声 Wind
+magic 魔法释放 Magic cast
+
+[施法与命中|Casting & hits]
+cast 法球释放 Orb cast
+charge 蓄力 Charge
+channel_hold 持续引导 Channel
+explosion 魔法爆炸 Blast
+weight 重压冲击 Pressure
+backfire 魔法反噬 Backfire
+hit_orb 法球破裂 Orb burst
+hit_edge 刃鸣 Blade hit
+hit_stone 岩石崩解 Rock break
+hit_shard 碎晶 Shatter
+hit_arc 电弧命中 Arc hit
+hit_surf 浪涌命中 Surf hit
+hit_ram 冲撞 Impact
+blink 闪现 Blink
+save 保存法术 Save spell
+select 选择法术 Select spell
+
+[法术形态|Spell forms]
+sword 飞剑 Sword
+arrow 魔法箭 Arrow
+axe 战斧 Axe
+hammer 战锤 Hammer
+scythe 镰刀 Scythe
+crescent 月刃 Crescent
+beam 光束起手 Beam
+beam_hold 持续光束 Beam loop
+beam_end 光束收束 Beam end
+vortex 漩涡起手 Vortex
+vortex_hold 持续漩涡 Vortex loop
+crystal 冰晶 Crystal
+column 光柱 Column
+pillar 元素柱 Pillar
+prism 棱镜 Prism
+spikes 地刺 Spikes
+shield 护盾 Shield
+wall 法术墙 Wall
+hand 巨手 Hand
+sigil 法阵 Sigil
+dragon 游龙 Dragon
+flock 鸟群 Flock
+ring 飞环 Ring
+ring_in 飞环入场 Ring in
+ring_out 飞环回收 Ring out
+ring_slice 飞环切割 Ring slice
+arc 电弧 Arc
+
+[元素与材质|Elements]
+fire 火焰 Fire
+ice 寒冰 Ice
+lightning 闪电 Lightning
+wind 疾风 Wind
+light 圣光 Light
+dark 暗影 Shadow
+water 流水 Water
+earth 大地 Earth
+wood 木元素 Wood
+iron 铁 Iron
+copper 铜 Copper
+silver 银 Silver
+gold 金 Gold
+poison 毒雾 Poison
+blood 血 Blood
+life 生命 Life
+soul 灵魂 Soul
+mind 精神 Mind
+time 时间 Time
+space 空间 Space
+mass 质量 Mass
+haste 加速 Haste
+repel 斥力 Repel
+current 电流 Current
+thorn 荆棘 Thorns
+frost 霜冻 Frost
+
+[天体与领域|Astral]
+meteor 陨星 Meteor
+singularity 奇点 Singularity
+black_hole 黑洞 Black hole
+galaxy 星河 Galaxy
+star 星辰 Star
+supernova 超新星 Supernova
+planet 行星 Planet
+rift 裂隙 Rift
+portal 传送门 Portal
+domain 领域 Domain
+clock 时钟 Clock
+eye 魔眼 Mystic eye
+avatar 化身 Avatar
+abyss 深渊 Abyss
+halo 光环 Halo
+glint 微光 Glint
+
+[召唤与飞行|Summons & flight]
+familiar 召唤使魔 Familiar
+call_dragon 龙吟 Dragon roar
+call_phoenix 凤鸣 Phoenix
+call_qilin 麒麟 Qilin
+call_xuanwu 玄武 Xuanwu
+call_crane 鹤鸣 Crane
+call_raven 鸦鸣 Raven
+call_eagle 鹰啸 Eagle
+call_bat 蝙蝠 Bat
+call_butterfly 蝶群 Butterflies
+call_bear 熊吼 Bear
+call_bull 牛吼 Bull
+call_horse 马嘶 Horse
+call_snake 蛇嘶 Snake
+call_tiger 虎啸 Tiger
+call_whale 鲸鸣 Whale
+call_wolf 狼嚎 Wolf
+flight_dragon 乘龙飞行 Dragon ride
+flight_free 自由飞行 Free flight
+flight_sword 御剑飞行 Sword flight
+flight_vermilion 朱雀飞行 Vermilion
+
+[自然与环境|Nature]
+river 河流 River
+ocean 海洋 Ocean
+current_water 水流 Water flow
+wave 波浪 Wave
+rainfall 降雨 Rain
+thunder 雷鸣 Thunder
+rumble 低鸣 Rumble
+hail 冰雹 Hail
+snow 落雪 Snow
+gust 阵风 Gust
+gust_end 风止 Gust end
+canopy 树冠 Canopy
+wood_snap 木枝折断 Twig snap
+wood_fall 树木倒下 Tree fall
+stone_crack 岩石开裂 Stone crack
+stone_rubble 碎石落地 Rubble
+sand 流沙 Sand
+embers 余烬 Embers
+simmer 沸腾 Simmer

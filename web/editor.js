@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 import { envelope } from './plots.js'
 
 const $ = (id) => document.getElementById(id)
@@ -22,7 +23,7 @@ export function editor(change) {
     field.max = freq ? 11900 : 1
     field.step = freq ? 0.1 : 0.001
     field.value = values()[index].toFixed(freq ? 1 : 3)
-    $('hint').textContent = (100 * (index / (values().length - 1)) ** 2).toFixed(1) + '% 时间点'
+    $('hint').textContent = (100 * (index / (values().length - 1)) ** 2).toFixed(1) + t('% 时间点')
     draw()
   }
   function commit() {
@@ -34,11 +35,11 @@ export function editor(change) {
     const row = document.createElement('div')
     row.className = 'control'
     row.innerHTML = '<span></span><input type="range"><input type="number">'
-    row.firstChild.textContent = name
+    row.firstChild.textContent = t(name)
     const [slide, field] = row.querySelectorAll('input')
     const target = key === 'seed' ? patch : layer
     for (const input of [slide, field]) {
-      input.setAttribute('aria-label', name + (input === slide ? '滑块' : '数值'))
+      input.setAttribute('aria-label', t(name) + t(input === slide ? '滑块' : '数值'))
       Object.assign(input, { min, max, step })
     }
     function read() {
@@ -54,7 +55,8 @@ export function editor(change) {
         target[key] = next
         if (key === 'center')
           list.selectedOptions[0].textContent =
-            (next ? '带通噪声 ' : '白噪声 ') +
+            t(next ? '带通噪声' : '白噪声') +
+            ' ' +
             String(list.selectedIndex - patch.tones.length + 1).padStart(2, '0')
         change(patch)
       }
@@ -70,6 +72,8 @@ export function editor(change) {
     layer = patch?.tones[j] ?? patch?.noises[j - patch.tones.length]
     $('controls').replaceChildren()
     if (!layer) {
+      $('hint').textContent = t('拖动控制点')
+      $('value').value = ''
       draw()
       return
     }
@@ -81,8 +85,7 @@ export function editor(change) {
       const base = layer.freq[0]
       const row = document.createElement('div')
       row.className = 'control'
-      row.innerHTML =
-        '<span>频率 Hz</span><input type="range" aria-label="起始频率滑块"><input type="number" aria-label="起始频率">'
+      row.innerHTML = `<span>${t('频率 Hz')}</span><input type="range" aria-label="${t('起始频率滑块')}"><input type="number" aria-label="${t('起始频率')}">`
       const [slide, field] = row.querySelectorAll('input')
       for (const el of [slide, field])
         Object.assign(el, { min: 20, max: 11900, step: 0.1, value: base.toFixed(1) })
@@ -90,7 +93,7 @@ export function editor(change) {
         const hz = layer.freq[0].toFixed(1)
         slide.value = field.value = hz
         list.selectedOptions[0].textContent =
-          '正弦波 ' + String(j + 1).padStart(2, '0') + '  ·  ' + hz + ' Hz'
+          t('正弦波') + ' ' + String(j + 1).padStart(2, '0') + '  ·  ' + hz + ' Hz'
       }
       slide.oninput = field.onchange = (e) => {
         const value = e.target.valueAsNumber
@@ -142,17 +145,33 @@ export function editor(change) {
   curve.onchange = syncNode
   return {
     draw,
+    translate() {
+      const selected = list.selectedIndex,
+        mode = curve.value,
+        point = index
+      this.load(patch)
+      if (!layer) return
+      list.selectedIndex = selected
+      select()
+      curve.value = mode
+      index = point
+      syncNode()
+    },
     load(data) {
       patch = data ? structuredClone(data) : null
       list.replaceChildren()
-      patch?.tones.forEach((t, i) =>
-        list.add(new Option(`正弦波 ${String(i + 1).padStart(2, '0')}  ·  ${t.freq[0].toFixed(1)} Hz`)),
+      patch?.tones.forEach((tone, i) =>
+        list.add(
+          new Option(
+            `${t('正弦波')} ${String(i + 1).padStart(2, '0')}  ·  ${tone.freq[0].toFixed(1)} Hz`,
+          ),
+        ),
       )
       patch?.noises.forEach((n, i) =>
-        list.add(new Option(`${n.center ? '带通噪声' : '白噪声'} ${String(i + 1).padStart(2, '0')}`)),
+        list.add(new Option(`${t(n.center ? '带通噪声' : '白噪声')} ${String(i + 1).padStart(2, '0')}`)),
       )
       $('editor').disabled = !list.length
-      if (!list.length) list.add(new Option(data ? '无声音分量' : '等待合成参数'))
+      if (!list.length) list.add(new Option(t(data ? '无声音分量' : '等待合成参数')))
       select()
     },
   }
