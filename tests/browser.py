@@ -64,7 +64,7 @@ def check(page, url, temp, full):
     expect(loc("#title")).to_have_text(mp3.name, timeout=15000)
     done()
     expect(loc("#sourceSize")).to_have_text(f"{mp3.stat().st_size / 1024:.1f} KB")
-    assert download("sfx").read_bytes()[:4] == b"SFX2"
+    assert download("sfx").read_bytes()[:4] == b"SFX\0"
     with wave.open(str(download("wav"))) as pcm:
         assert pcm.getframerate() == 24000 and pcm.getnframes() == 6240
     page.evaluate("""array => {
@@ -84,7 +84,7 @@ def check(page, url, temp, full):
     loc('[data-budget="256"]').click()
     done()
     baseline = download("sfx").read_bytes()
-    assert baseline.startswith(b"SFX2") and 16 <= len(baseline) <= 256
+    assert baseline.startswith(b"SFX\0") and 16 <= len(baseline) <= 256
     expect(loc("#packed")).to_have_text(f"{len(baseline)} B")
     loc("#value").fill("0.72")
     loc("#value").press("Enter")
@@ -110,7 +110,7 @@ def check(page, url, temp, full):
     assert download("sfx").read_bytes() == edited.read_bytes()
     # Exercise variable time grids, modulation and independent attacks with
     # every source WAV still blocked, including editing and quantized export.
-    v2 = {
+    layers = {
         "budget": "K1", "seed": 4, "samples": 24000, "tones": [],
         "noises": [{
             "times": [0, 6000, 65535], "amp": [0.0, 0.25, 0.01],
@@ -123,7 +123,7 @@ def check(page, url, temp, full):
         }],
     }
     extra = temp / "layers.json"
-    extra.write_text(json.dumps(v2))
+    extra.write_text(json.dumps(layers))
     loc("#file").set_input_files(extra)
     expect(loc("#title")).to_have_text(extra.name)
     expect(loc("#component option")).to_have_count(2)
@@ -148,10 +148,10 @@ def check(page, url, temp, full):
     expect(loc("#title")).to_have_text(stand_alone.name)
     expect(loc("#playA")).to_be_disabled()
     expect(loc("#playB")).to_be_enabled()
-    old = temp / "legacy.sfx"
-    old.write_bytes(b"SFX1" + bytes(16))
-    loc("#file").set_input_files(old)
-    expect(loc("#notice")).to_contain_text("SFX1")
+    bad = temp / "invalid.sfx"
+    bad.write_bytes(b"SFX!" + bytes(16))
+    loc("#file").set_input_files(bad)
+    expect(loc("#notice")).to_contain_text("无法读取参数文件")
     page.unroute("**/samples/*.wav")
     page.reload()
     done()
@@ -271,67 +271,33 @@ def check_archmage(browser, url, all_sounds):
             assert 16 <= size <= 1024
             expect(loc("#playB")).to_be_enabled()
             print(key, size, loc("#error").inner_text(), flush=True)
+    assert page.title().startswith("resfx")
+    expect(loc('a[href*="player.html"]')).to_have_count(0)
     page.goto(url.rstrip("/") + "/compare.html#archmage/current")
     expect(loc("#choice option")).to_have_count(17)
     expect(loc("#choice")).to_have_value("archmage/current")
-    expect(loc("#percent")).to_contain_text("%")
-    for side in "ABC":
+    expect(loc("[data-side]")).to_have_count(2)
+    expect(loc("#synth")).to_have_text("960 B")
+    expect(loc("#ratio")).to_contain_text("×")
+    expect(loc("#error")).to_contain_text(".")
+    for side in "AB":
         button = loc(f'[data-side="{side}"]')
         button.click()
         expect(button).to_have_attribute("aria-pressed", "true")
     loc("#stop").click()
     expect(loc("#clock")).to_have_text("0.000 s")
     loc("#choice").select_option("archmage/charge")
-    expect(loc("#percent")).to_contain_text("%")
+    expect(loc("#synth")).to_have_text("503 B")
     loc("#language").select_option("zh")
-    expect(loc('[data-side="C"]')).to_have_text("新版")
+    expect(loc('[data-side="B"]')).to_have_text("合成")
     page.set_viewport_size({"width": 320, "height": 780})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    report = page.evaluate((ROOT / "tests/playback.js").read_text())
+    assert report["cases"] == 24
+    print("JS and Rust playback checks", report)
     assert not errors, errors
     page.close()
     print("Localization, library and stable layout checks passed")
-
-
-def check_players(browser, url):
-    page = browser.new_page(locale="en-US", viewport={"width": 390, "height": 844})
-    errors = []
-    page.on("pageerror", lambda exc: errors.append(str(exc)))
-    loc = page.locator
-    player_url = url.rstrip("/") + "/player.html#archmage/charge"
-    page.goto(player_url)
-    expect(loc("#again")).to_be_enabled()
-    expect(loc("#jsMs")).to_contain_text("ms")
-    expect(loc("#rustMs")).to_contain_text("ms")
-    for side in ["js", "rust"]:
-        loc("#" + side).click()
-        expect(loc("#" + side)).to_have_attribute("aria-pressed", "true")
-    loc("#stop").click()
-    with page.expect_download() as event:
-        loc("a.download").click()
-    assert event.value.path().read_bytes() == (ROOT / "web/nextsfx.js").read_bytes()
-    loc("#run").click()
-    expect(loc("#batchProgress")).to_be_visible()
-    loc("#run").click()
-    expect(loc("#batchProgress")).to_be_hidden()
-    loc("#file").set_input_files(ROOT / "samples/pairs/current-after.sfx")
-    expect(loc("#choice")).to_have_value("file")
-    expect(loc("#again")).to_be_enabled()
-    expect(loc("#info")).to_contain_text("960 B")
-    loc("#language").select_option("zh")
-    expect(loc("#again")).to_have_text("重新测速")
-    assert page.evaluate("document.body.scrollWidth <= innerWidth")
-    report = page.evaluate((ROOT / "tests/playback.js").read_text())
-    assert report["cases"] == 41
-    print("JS and Rust playback checks", report)
-    # JS remains playable when the network disallows all WASM downloads.
-    page.route("**/*.wasm", lambda route: route.abort())
-    page.reload()
-    expect(loc("#message")).to_contain_text("Rust 不可用", timeout=20000)
-    loc("#js").click()
-    expect(loc("#js")).to_have_attribute("aria-pressed", "true")
-    expect(loc("#rust")).to_be_disabled()
-    assert not errors, errors
-    page.close()
 
 
 def main():
@@ -342,7 +308,10 @@ def main():
     parser.add_argument("--game", action="store_true")
     args = parser.parse_args()
     if not args.url:
-        handler = partial(SimpleHTTPRequestHandler, directory=ROOT / "target/site")
+        site = ROOT / "target/site"
+        assert not list(site.glob("*player*")), "Unexpected player benchmark in public build"
+        assert not (site / "pairs").exists()
+        handler = partial(SimpleHTTPRequestHandler, directory=site)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         args.url = f"http://127.0.0.1:{server.server_port}/"
@@ -351,7 +320,6 @@ def main():
         try:
             check(browser.new_page(locale="zh-CN"), args.url, Path(temp), args.full)
             check_archmage(browser, args.url, args.game)
-            check_players(browser, args.url)
         finally:
             browser.close()
 

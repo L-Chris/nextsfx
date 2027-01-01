@@ -1,4 +1,4 @@
-//! Thin Web Worker bindings. Only the compact SFX2 patch crosses the optimizer boundary.
+//! Thin Web Worker bindings. Only the compact SFX patch crosses the optimizer boundary.
 use std::sync::atomic::AtomicBool;
 use tinysfx_core::{Budget, decode, encode, from_json, synthesize, to_json};
 use tinysfx_inverse::{decode_wav, fit, loss, spectrum};
@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
     // JS must copy the borrowed bytes before returning to the optimizer.
-    #[wasm_bindgen(js_namespace = globalThis, js_name = nextsfxProgress)]
+    #[wasm_bindgen(js_namespace = globalThis, js_name = resfxProgress)]
     fn report(iteration: u32, error: f32, patch: &[u8]);
 }
 

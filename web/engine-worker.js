@@ -7,7 +7,7 @@ function search({ samples, budget, rounds }) {
   let bytes,
     last = -Infinity
   const history = []
-  globalThis.nextsfxProgress = (iteration, error, patch) => {
+  globalThis.resfxProgress = (iteration, error, patch) => {
     if (patch.length) bytes = patch.slice()
     history.push(error)
     const now = performance.now()

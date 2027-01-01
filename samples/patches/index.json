@@ -1,0 +1,19 @@
+[
+  "archmage/charge",
+  "archmage/current",
+  "archmage/beam_hold",
+  "archmage/channel_hold",
+  "archmage/vortex_hold",
+  "archmage/halo",
+  "archmage/embers",
+  "archmage/frost",
+  "archmage/abyss",
+  "archmage/gust",
+  "metal",
+  "glass",
+  "laser",
+  "magic",
+  "button",
+  "explosion",
+  "wind"
+]

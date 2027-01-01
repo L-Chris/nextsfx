@@ -1,48 +1,20 @@
 // Source labels are Chinese. Capture the static shell once, before any file
 // names or user-generated content are added to the document.
 const english = {
-  'nextsfx · 音效逆向合成': 'nextsfx · Inverse synthesis',
+  'resfx · 音效逆向合成': 'resfx · Inverse synthesis',
   音效逆向合成: 'Inverse synthesis',
   语言: 'Language',
-  '版本对比 ↗': 'Compare ↗',
-  'nextsfx · 版本对比': 'nextsfx · Version comparison',
-  版本对比: 'Version comparison',
-  'nextsfx · 播放引擎对比': 'nextsfx · Playback benchmark',
-  播放引擎对比: 'Playback benchmark',
-  播放测速: 'Benchmark',
-  '下载 JS 播放器': 'Download JS player',
-  '导入 .sfx': 'Open .sfx',
-  单次合成耗时: 'Render time',
-  重新测速: 'Run again',
-  最大采样差: 'Max sample difference',
-  '同一份 SFX2 参数，预热后交替测试 8 轮，取中位数。仅计解码和合成，不含下载、初始化和播放。':
-    'Median of 8 alternating rounds after warm-up with the same SFX2 patch. Times include decoding and synthesis only. Download, startup and playback are excluded.',
-  '全部 17 个示例': 'All 17 samples',
-  批量测速: 'Run all',
-  停止测速: 'Stop test',
-  音效: 'Sound',
-  时长: 'Duration',
-  合计: 'Total',
-  无法播放音频: 'Audio playback failed',
-  '正在测速…': 'Measuring…',
-  'Rust 不可用，仍可试听 JS': 'Rust unavailable. JS playback is ready.',
-  '测速失败，请检查 SFX2 文件': 'Test failed. Check your SFX2 file.',
-  批量测速完成: 'All tests complete',
-  逐采样完全一致: 'Identical samples',
-  测速完成: 'Test complete',
+  '音效对比 ↗': 'Compare ↗',
+  'resfx · 音效对比': 'resfx · Sound comparison',
+  音效对比: 'Sound comparison',
   返回编辑器: 'Back to studio',
   选择音效: 'Select sound',
   '1 KB 预算 · 500 轮': '1 KB budget · 500 iterations',
-  旧版: 'Previous',
-  新版: 'Current',
   位置与进度: 'Playback position',
   停止: 'Stop',
-  '点击切换版本，播放位置和增益保持一致。': 'Switch at the same playback position and gain.',
-  '两版均按旧版指标评分，误差越低越好。大小为各版原始参数文件的字节数。':
-    'Both use the previous scoring method. Lower is better. Sizes are the original patch sizes for each version.',
-  拟合损失变化: 'Change in fit loss',
+  '点击切换原声和合成，播放位置和增益保持一致。':
+    'Switch between original and synth at the same position and gain.',
   比较样本加载失败: 'Could not load comparison.',
-  样本详情: 'Sample details',
   'GitHub 源码': 'Source on GitHub',
   导出: 'Export',
   合成参数: 'Synth parameters',
@@ -123,7 +95,6 @@ const english = {
   调制相位: 'Mod φ',
   陡峭带通: 'Steep bandpass',
   平缓带通: 'Gentle bandpass',
-  '旧版 SFX1 文件需要用原声重新拟合': 'Please refit the original audio to replace this SFX1 file.',
   滑块: ' slider',
   数值: ' value',
   '频率 Hz': 'Freq Hz',
@@ -156,7 +127,7 @@ const english = {
 }
 
 const picker = document.getElementById('language')
-const storage = 'nextsfx.language'
+const storage = 'resfx.language'
 const supported = ['zh', 'en']
 export function detect(languages) {
   return (
@@ -194,7 +165,7 @@ function apply() {
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
   shell.forEach((fn) => fn())
   document.body.dataset.drop = t('松开以导入音效或参数')
-  window.dispatchEvent(new Event('nextsfx-language'))
+  window.dispatchEvent(new Event('resfx-language'))
 }
 try {
   const pref = localStorage.getItem(storage)

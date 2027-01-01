@@ -101,11 +101,11 @@ fn matching_is_reproducible_and_improves_a_sweep() {
     assert_eq!(synthesize(&a.patch), synthesize(&b.patch));
 }
 
-/// Manually assembled v2 file, independent of the writer. Future versions must
+/// Manually assembled SFX file, independent of the writer. Future versions must
 /// not silently reinterpret a saved patch after changing the budget table.
 #[test]
-fn v2_minimal_noise_patch_still_plays() {
-    let mut bytes = b"SFX2".to_vec();
+fn minimal_noise_patch_still_plays() {
+    let mut bytes = b"SFX\0".to_vec();
     bytes.push(0); // 256 byte profile
     bytes.extend(1984_u32.to_le_bytes());
     bytes.extend(2400_u32.to_le_bytes());

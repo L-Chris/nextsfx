@@ -255,8 +255,6 @@ async function openFile(file) {
     if (file.size > max) throw Error('文件过大，请检查时长或参数预算')
     const bytes = new Uint8Array(await file.arrayBuffer())
     if (id !== loadId) return
-    if (ext === 'sfx' && String.fromCharCode(...bytes.slice(0, 4)) === 'SFX1')
-      throw Error('旧版 SFX1 文件需要用原声重新拟合')
     const data =
       ext === 'wav'
         ? await readWav(bytes)
@@ -307,7 +305,7 @@ library(async (id) => {
   }
 })
 
-window.addEventListener('nextsfx-language', () => {
+window.addEventListener('resfx-language', () => {
   if (activeSample) title = label(activeSample)
   const msg = $('status').dataset.message
   if (msg) $('status').textContent = t(msg)

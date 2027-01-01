@@ -33,9 +33,6 @@ article canvas {
 article:nth-child(2) {
   --tint: var(--purple);
 }
-article:nth-child(3) {
-  --tint: #ffbb78;
-}
 article output {
   text-align: right;
   white-space: pre-line;
@@ -61,22 +58,16 @@ article button[aria-pressed='true'] {
 }
 .summary {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 16px;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 16px 0 0;
+  text-align: center;
+  color: #a8b5c6;
 }
-.summary p {
-  margin: 0;
-  font-size: 13px;
-}
-.summary a {
-  color: var(--green);
-  text-align: right;
-}
-#percent {
+.summary dd {
+  margin: 6px 0 0;
   font: bold 20px var(--mono);
-  text-align: right;
+  color: var(--green);
 }
 @media (max-width: 630px) {
   main,

@@ -1,5 +1,5 @@
 [package]
-name = "nextsfx-web"
+name = "resfx-web"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

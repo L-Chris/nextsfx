@@ -1,4 +1,4 @@
-"""Reproduce playback measurements on a loopback server with a built target/site."""
+"""Reproduce playback measurements on a loopback server with a built target/player-tests."""
 import argparse
 import csv
 import statistics
@@ -30,10 +30,10 @@ def startup(browser, url):
         for engine in (["js", "rust"] if i % 2 == 0 else ["rust", "js"]):
             page = blank(browser, url)
             result = page.evaluate("""async engine => {
-              const data = await (await fetch('./pairs/charge-after.sfx')).arrayBuffer()
+              const data = await (await fetch('./patches/archmage/charge.sfx')).arrayBuffer()
               const bytes = new Uint8Array(data)
               const start = performance.now()
-              const module = await import(engine === 'js' ? './nextsfx.js' : './rust-player.js')
+              const module = await import(engine === 'js' ? './resfx.js' : './rust-player.js')
               if (engine === 'rust') await module.default()
               const ready = performance.now()
               const pcm = module.render(bytes)
@@ -48,11 +48,11 @@ def startup(browser, url):
 def warmed(browser, url):
     page = blank(browser, url)
     result = page.evaluate("""async () => {
-        const files = await (await fetch('./pairs/index.json')).json()
+        const files = await (await fetch('./patches/index.json')).json()
         const worker = new Worker('./player-worker.js', {type:'module'})
         const rows = []
-        for (const file of files) {
-            const buf = await (await fetch('./pairs/' + file.name + '-after.sfx')).arrayBuffer()
+        for (const id of files) {
+            const buf = await (await fetch('./patches/' + id + '.sfx')).arrayBuffer()
             const bytes = new Uint8Array(buf)
             const result = await new Promise((resolve, reject) => {
                 worker.onmessage = ({data}) => {
@@ -60,10 +60,10 @@ def warmed(browser, url):
                     if (data.result) resolve(data.result)
                 }
                 worker.onerror = e => reject(Error(e.message))
-                worker.postMessage({bytes, rounds: 20, preview: false})
+                worker.postMessage({bytes})
             })
             const samples = new DataView(buf).getUint32(9, true)
-            rows.push({name: file.name, bytes:bytes.length, samples, ...result})
+            rows.push({name: id.split("/").at(-1), bytes:bytes.length, samples, ...result})
         }
         worker.terminate()
         return rows
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "target/players")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=ROOT / "target/site"))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=ROOT / "target/player-tests"))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}/"
     cold, warm = [], []

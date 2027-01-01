@@ -1,10 +1,12 @@
-# SFX2 新旧对比与验收
+# SFX 新旧对比与验收
 
-[蓄力](https://l-chris.github.io/nextsfx/compare.html#archmage/charge) · [电流](https://l-chris.github.io/nextsfx/compare.html#archmage/current) · [43 组新旧数据](comparison.csv) · [21 组独立合成数据](results.csv) · [SFX1 历史报告](REPORT-SFX1.md)
+[蓄力](https://l-chris.github.io/resfx/compare.html#archmage/charge) · [电流](https://l-chris.github.io/resfx/compare.html#archmage/current) · [43 组新旧数据](comparison.csv) · [21 组独立合成数据](results.csv)
 
 ## 先听这两段
 
-对比页可以在同一播放位置切换原声、旧版和新版。17 组样例均使用 **1 KB 上限和 500 轮**，不做额外响度匹配。试听时可以留意蓄力的低音和持续起伏，以及电流的高频嘶声。试听页显示旧版实际文件大小。为共用同一个播放引擎，预先把旧版结果的参数重新封装为 SFX2，逐样本检查 17 段合成输出与原来相同。编辑器仍然从 WAV 现场拟合。
+对比页可以在同一播放位置切换原声与合成。17 组样例均使用 **1 KB 上限和 500 轮**，不做额外响度匹配。试听时可以留意蓄力的低音和持续起伏，以及电流的高频嘶声。页面根据加载的 WAV 和 SFX 计算压缩倍数和拟合误差。编辑器可以从音频重新拟合。
+
+## 算法改进的历史测量
 
 | 样例 | 旧版 → 新版总误差 | 变化 | 4–12 kHz 频带电平差 | 参数字节数 |
 | --- | --- | ---: | --- | --- |
@@ -15,7 +17,7 @@
 
 ## 泛化与退步
 
-两版运行同一批输入，每组用相同的预算和迭代轮数。每个结果都交给 [b10ae27 的损失函数](https://github.com/L-Chris/nextsfx/blob/b10ae27/crates/inverse/src/loss.rs) 评分，越低越好。表中变化按组均值计算。新版编辑器还会惩罚各频带能量随时间变化的偏差，数值会与本表不同。
+两版运行同一批输入，每组用相同的预算和迭代轮数。每个结果都交给 [b10ae27 的损失函数](https://github.com/L-Chris/resfx/blob/b10ae27/crates/inverse/src/loss.rs) 评分，越低越好。表中变化按组均值计算。新版编辑器还会惩罚各频带能量随时间变化的偏差，数值会与本表不同。
 
 | 分组 | 误差降低的组数 | 平均总误差 | 变化 | 平均包络误差 | 平均高频电平差 |
 | --- | ---: | --- | ---: | --- | --- |
@@ -41,19 +43,10 @@
 | 基础音效 | 1059 → 1193 | 2.25 → 2.88 s | 1.18 → 1.48 ms |
 | 独立录音 | 859 → 947 | 19.32 → 21.60 s | 15.76 → 8.40 ms |
 
-## 复现
+## 验收与复现
 
-按 [README](../README.md) 准备 Rust 与 wasm-bindgen，在仓库根目录用 Node 22.7 或更新版本运行。比较脚本的最后一个可选参数是输出目录，省略时只打印结果。重新封装需要额外的层标志字节，只有旧参数重封装后仍满足上限时才能导出试听对。
-
-```sh
-git worktree add --detach ../nextsfx-baseline b10ae27
-(cd ../nextsfx-baseline && bash scripts/build-web.sh)
-bash scripts/build-web.sh
-node scripts/compare.mjs ../nextsfx-baseline/target/site samples/archmage/charge.wav 1024 target/repro
-cmp target/repro/before.sfx samples/pairs/charge-before.sfx
-cmp target/repro/after.sfx samples/pairs/charge-after.sfx
-```
+按 [README](../README.md) 准备 Rust、wasm-bindgen 和 Playwright。上表保留当时的测量数据，历史测量脚本见 [6808504](https://github.com/L-Chris/resfx/blob/6808504/scripts/compare.mjs)。
 
 - 新版 43 组均通过预算、长度、有限值和 JSON 往返检查。不同工具链或平台的浮点实现可能让搜索走向不同的解。
-- 原生 Rust 测量使用 `cargo run --release --locked -p nextsfx-check -- 500`，仅用于检查算法和独立解码。七段音效 × 三种预算全部优于各自初始解。[原始记录](results.csv) 包含压缩倍数、耗时、初始和最佳损失以及谱收敛误差。原生结果不能与 WASM 的计时直接混用。
+- 原生 Rust 测量使用 `cargo run --release --locked -p resfx-check -- 500`，仅用于检查算法和独立解码。七段音效 × 三种预算全部优于各自初始解。[原始记录](results.csv) 包含压缩倍数、耗时、初始和最佳损失以及谱收敛误差。原生结果不能与 WASM 的计时直接混用。
 - 浏览器运行 `python tests/browser.py --full` 对七段音效做三档 200 轮检查。Chromium 和 WebKit 验证了语言选择、停止、编辑、参数独立导入、导出、对比播放、拟合中参考波形不变，以及爆炸与激光切换时的页面高度。

@@ -3,7 +3,7 @@ use tinysfx_inverse::load_wav;
 
 /// Independent fixture writer. The project directory and samples remain read-only.
 fn source(name: &str, len: usize, hz: f32) -> Result<Vec<f32>, String> {
-    let path = std::env::temp_dir().join(format!("nextsfx-{}-{name}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("resfx-{}-{name}.wav", std::process::id()));
     let mut writer = hound::WavWriter::create(
         &path,
         hound::WavSpec {
@@ -49,8 +49,7 @@ fn resampling_suppresses_aliasing() {
 #[test]
 fn pcm_bit_depth_does_not_change_loudness() {
     for bits in [8_u16, 16, 24, 32] {
-        let path =
-            std::env::temp_dir().join(format!("nextsfx-{}-pcm{bits}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("resfx-{}-pcm{bits}.wav", std::process::id()));
         let mut w = hound::WavWriter::create(
             &path,
             hound::WavSpec {
@@ -79,7 +78,7 @@ fn pcm_bit_depth_does_not_change_loudness() {
 
 #[test]
 fn malformed_float_audio_is_rejected() {
-    let path = std::env::temp_dir().join(format!("nextsfx-{}-nan.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("resfx-{}-nan.wav", std::process::id()));
     let mut w = hound::WavWriter::create(
         &path,
         hound::WavSpec {

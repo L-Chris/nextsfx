@@ -95,7 +95,7 @@ export function library(open) {
     show()
     samples.scrollTo(0, 0)
   }
-  window.addEventListener('nextsfx-language', refresh)
+  window.addEventListener('resfx-language', refresh)
   refresh()
   open('laser')
 }

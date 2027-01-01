@@ -1,4 +1,4 @@
-//! End-to-end acceptance suite. Run with cargo run --release -p nextsfx-check.
+//! End-to-end acceptance suite. Run with cargo run --release -p resfx-check.
 use rustfft::{FftPlanner, num_complex::Complex32};
 use std::{
     env, fmt::Write as _, fs, hint::black_box, path::Path, process::Command,

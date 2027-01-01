@@ -226,7 +226,7 @@ fn cancel_immediate() {
 // ---- WAV 导入契约（与 tests/tests/import.rs 等价，独立覆盖）----
 
 fn write_wav(name: &str, frames: usize, hz: f32, bits: u16, stereo: bool) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("nextsfx-inv-{}-{name}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("resfx-inv-{}-{name}.wav", std::process::id()));
     let spec = hound::WavSpec {
         channels: if stereo { 2 } else { 1 },
         sample_rate: 48000,

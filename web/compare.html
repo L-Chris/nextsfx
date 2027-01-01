@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>nextsfx · 版本对比</title>
+    <title>resfx · 音效对比</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./compare.css" />
@@ -13,9 +13,9 @@
     <header>
       <div class="wrap top">
         <a href="./"
-          ><h1><i data-icon="logo"></i>next<em>sfx</em></h1></a
+          ><h1><i data-icon="logo"></i>re<em>sfx</em></h1></a
         >
-        <span class="subtitle">版本对比</span>
+        <span class="subtitle">音效对比</span>
         <select id="language" aria-label="语言" title="语言">
           <option value="zh">中文</option>
           <option value="en">English</option>
@@ -35,12 +35,8 @@
           <canvas id="waveA"></canvas><output id="source" class="mono"></output>
         </article>
         <article>
-          <button disabled data-side="B"><i data-icon="play"></i>旧版</button>
-          <canvas id="waveB"></canvas><output id="old" class="mono"></output>
-        </article>
-        <article>
-          <button disabled data-side="C"><i data-icon="play"></i>新版</button>
-          <canvas id="waveC"></canvas><output id="next" class="mono"></output>
+          <button disabled data-side="B"><i data-icon="play"></i>合成</button>
+          <canvas id="waveB"></canvas><output id="synth" class="mono"></output>
         </article>
         <div class="row scrub">
           <button id="stop" disabled><i data-icon="stop"></i>停止</button>
@@ -57,17 +53,16 @@
           <output id="clock" class="mono">0.000 s</output>
         </div>
       </section>
-      <section class="card summary">
-        <h2>拟合损失变化</h2>
-        <strong id="percent"></strong>
-        <p>两版均按旧版指标评分，误差越低越好。大小为各版原始参数文件的字节数。</p>
-        <a
-          href="https://github.com/L-Chris/nextsfx/blob/main/docs/REPORT.md"
-          target="_blank"
-          rel="noopener"
-          >样本详情</a
-        >
-      </section>
+      <dl class="card summary">
+        <div>
+          <dt>压缩倍数</dt>
+          <dd id="ratio"></dd>
+        </div>
+        <div>
+          <dt>拟合误差</dt>
+          <dd id="error"></dd>
+        </div>
+      </dl>
     </main>
   </body>
 </html>

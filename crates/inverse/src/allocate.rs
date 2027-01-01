@@ -1,4 +1,4 @@
-//! Rate allocation for variable SFX2 records. Each layer competes with silence,
+//! Rate allocation for variable SFX records. Each layer competes with silence,
 //! a coarse approximation and successively denser grids. Envelope distortion
 //! is a cheap proxy here. The fitter scores the quantized mix in full.
 use tinysfx_core::{Noise, Patch, Tone, Transient, decode, encode, encoded_len};

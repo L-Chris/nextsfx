@@ -19,7 +19,7 @@
 
 ## 《大魔法师》音效 / Archmage effects
 
-[游戏示例目录](archmage/)收录《大魔法师》Godot 项目 `assets/sfx` 中的 125 个游戏音效，用于 nextsfx 演示和拟合测试。保留原有音效权利归属，代码的 MIT 许可不为这组资源另行授权。没有收录背景音乐、咏唱或玩家录音。
+[游戏示例目录](archmage/)收录《大魔法师》Godot 项目 `assets/sfx` 中的 125 个游戏音效，用于 resfx 演示和拟合测试。保留原有音效权利归属，代码的 MIT 许可不为这组资源另行授权。没有收录背景音乐、咏唱或玩家录音。
 
 121 个 WAV 原样保留。`flight_dragon`、`flight_free`、`flight_sword`、`flight_vermilion` 原长 6 秒，演示版采用前 5 秒，结尾 10 毫秒淡出。其压缩倍数按试听片段计算。基础测试报告的七段素材维持原样。中文名、英文名及分组见[目录表](catalog.txt)。
 

@@ -28,7 +28,7 @@ export function waveform(el, x, peak) {
   const { ctx: c, w, h } = surface(el)
   if (!w || !h) return
   const y = h / 2 + 7
-  const color = el.id === 'waveA' ? mint : el.id === 'waveC' ? '#ffbb78' : lilac
+  const color = el.id === 'waveA' ? mint : lilac
   for (let i = 1; i < 20; i++)
     line(c, (i * w) / 20, 0, (i * w) / 20, h, i % 4 ? '#181e27' : '#242c38')
   line(c, 0, y, w, y, color + '66')

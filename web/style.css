@@ -1252,29 +1252,3 @@ canvas {
 #compare:hover {
   color: var(--green);
 }
-
-.players-link {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-left: auto;
-  color: #bdcadd;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.players-link + #language {
-  margin-left: 0;
-}
-@media (max-width: 560px) {
-  .players-link span {
-    display: none;
-  }
-  .players-link {
-    padding: 6px;
-  }
-}
-@media (max-width: 370px) {
-  .players-link {
-    padding: 1px;
-  }
-}

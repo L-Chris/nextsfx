@@ -1,34 +1,30 @@
-// Evaluate in the actual test browser against both Rust builds.
+// Evaluate in the actual test browser against the Rust editor.
 ;async () => {
-  const js = await import('./nextsfx.js')
-  const player = await import('./rust-player.js')
+  const js = await import('./resfx.js')
   const editor = await import('./engine.js')
-  await Promise.all([player.default(), editor.default()])
+  await editor.default()
   function check(condition, what) {
     if (!condition) throw Error(what)
   }
   let max = 0,
     cases = 0
   function compare(bytes) {
-    const expected = player.render(bytes)
+    const expected = editor.render(bytes)
     const padded = new Uint8Array(bytes.length + 9)
     padded.set(bytes, 4)
     const actual = js.render(padded.subarray(4, -5))
     const again = js.render(bytes.slice().buffer)
-    const reference = editor.render(bytes)
     check(actual.length === expected.length, 'length')
     for (let i = 0; i < expected.length; i++) {
       check(actual[i] === again[i] && Math.abs(actual[i]) < 1, 'repeatability or limiter')
-      max = Math.max(max, Math.abs(expected[i] - actual[i]), Math.abs(reference[i] - actual[i]))
+      max = Math.max(max, Math.abs(expected[i] - actual[i]))
     }
     cases++
   }
-  const list = await (await fetch('./pairs/index.json')).json()
-  for (const pair of list) {
-    for (const version of ['before', 'after']) {
-      const url = './pairs/' + pair.name + '-' + version + '.sfx'
-      compare(new Uint8Array(await (await fetch(url)).arrayBuffer()))
-    }
+  const list = await (await fetch('./patches/index.json')).json()
+  for (const id of list) {
+    const url = './patches/' + id + '.sfx'
+    compare(new Uint8Array(await (await fetch(url)).arrayBuffer()))
   }
   const encode = (patch) => editor.from_text(JSON.stringify(patch))
   const base = { budget: 'K1', samples: 2400, seed: 0, tones: [], noises: [], transients: [] }
@@ -65,7 +61,7 @@
   check(max < 1e-5, 'PCM mismatch ' + max)
   // Adversarial, truncated and noncanonical records must fail in both decoders.
   function reject(bytes) {
-    for (const render of [js.render, player.render]) {
+    for (const render of [js.render, editor.render]) {
       let rejected = false
       try {
         render(bytes)
@@ -81,6 +77,7 @@
   for (const [pos, value] of [
     [0, 0],
     [3, 49],
+    [3, 50],
     [4, 3],
     [13, 9],
     [14, 5],

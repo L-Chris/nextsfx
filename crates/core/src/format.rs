@@ -1,4 +1,4 @@
-//! 紧凑小端 `.sfx` 二进制格式（v2，magic `SFX2`）。
+//! 紧凑小端 `.sfx` 二进制格式（magic `SFX\0`）。
 //!
 //! 布局与量化规则详见 crate 根目录 `FORMAT.md`。要点：
 //! - 变长编码，总长严守 `budget.bytes()` 上限，无填充、无 PCM。
@@ -12,7 +12,7 @@ use crate::patch::{
 };
 use crate::{MAX_SAMPLES, MIN_SAMPLES};
 
-const MAGIC: &[u8; 4] = b"SFX2";
+const MAGIC: &[u8; 4] = b"SFX\0";
 const HEADER_LEN: usize = 16;
 
 fn max_code(bits: u32) -> u32 {
@@ -242,7 +242,7 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
         ));
     }
     if &data[0..4] != MAGIC {
-        return Err("bad magic (expected SFX2)".into());
+        return Err("bad magic (expected SFX)".into());
     }
     let budget = Budget::from_byte(data[4]).ok_or("unknown budget byte")?;
     let seed = u32::from_le_bytes([data[5], data[6], data[7], data[8]]);
@@ -425,11 +425,15 @@ mod tests {
     }
 
     #[test]
-    fn reject_wrong_version() {
+    fn reject_nonzero_signature_suffix() {
         let mut bytes = [0; 16];
-        bytes[..4].copy_from_slice(b"SFX1");
+        bytes[..3].copy_from_slice(b"SFX");
         bytes[9..13].copy_from_slice(&2400u32.to_le_bytes());
-        assert!(decode(&bytes).is_err());
+        assert!(decode(&bytes).is_ok());
+        for suffix in 1..=u8::MAX {
+            bytes[3] = suffix;
+            assert!(decode(&bytes).is_err());
+        }
     }
 
     #[test]
