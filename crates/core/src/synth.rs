@@ -115,7 +115,6 @@ fn render_tone(tone: &Tone, dur: f64, out: &mut [f32]) {
     let dt = 1.0 / SAMPLE_RATE as f64;
     let mut phase = tone.phase as f64;
     // 指数衰减用 f64 递推乘数：每层一次 exp，逐样本一次乘法。
-    // 120000 步累计相对漂移约 1e-11，远低于 f32 输出精度。
     let mut dec = 1.0f64;
     let dec_step = (-(tone.decay as f64) * dt).exp();
     for (k, slot) in out.iter_mut().enumerate() {
@@ -386,12 +385,12 @@ mod tests {
 
     #[test]
     fn bandpass_stable_extremes() {
-        // 极端 Q（高 Q 窄带、低 Q 宽带）下运行 5 秒不发散。
+        // 极端 Q（高 Q 窄带、低 Q 宽带）下运行至最大时长不发散。
         for (c, bw) in [(11900.0f32, 20.0), (20.0, 12000.0), (1000.0, 20.0)] {
             let mut bp = Bandpass::new(c, bw);
             let mut state = noise_state(7, 0);
             let mut max = 0.0f64;
-            for _ in 0..120000 {
+            for _ in 0..crate::MAX_SAMPLES {
                 let y = bp.process(white(&mut state));
                 assert!(y.is_finite());
                 max = max.max(y.abs());

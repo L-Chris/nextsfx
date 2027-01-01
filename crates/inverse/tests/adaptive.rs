@@ -131,7 +131,7 @@ fn moving_tonal_calls_survive_the_model_race() {
 
 #[test]
 fn noisy_input_stays_finite_at_the_duration_boundaries() {
-    for n in [2400, 119_905, 120_000] {
+    for n in [2400, 120_001, 239_905, 240_000] {
         let x = noise(n).iter().map(|v| v * 0.12).collect::<Vec<_>>();
         let result = fit(&x, Budget::K1, 0, &AtomicBool::new(false), |_| {}).unwrap();
         assert!(result.loss.is_finite());

@@ -41,6 +41,7 @@ def check(page, url, temp, full):
     expect(loc("#language")).to_have_value("zh")
     expect(loc("#language option")).to_have_text(["中文", "English"])
     expect(loc("footer, .local")).to_have_count(0)
+    expect(loc(".library .note")).to_contain_text("0.1 – 10 秒")
     expect(loc(".sample")).to_have_count(7)
     expect(loc("#filename")).to_have_text("laser.wav")
     assert 16 <= int(loc("#packed").inner_text().split()[0]) <= 1024
@@ -169,6 +170,26 @@ def check(page, url, temp, full):
     loc("#fit").click()
     done()
     if full:
+        # A continuous tone exposes both truncation and silent padding past 5 s.
+        tone = temp / "ten-seconds.wav"
+        with wave.open(str(tone), "wb") as pcm:
+            pcm.setparams((1, 2, 24000, 0, "NONE", ""))
+            pcm.writeframes((b"\x00\x10" * 12 + b"\x00\xf0" * 12) * 10000)
+        loc("#file").set_input_files(tone)
+        expect(loc("#title")).to_have_text(tone.name)
+        done()
+        expect(loc("#time")).to_contain_text("10.000 s")
+        saved = download("sfx")
+        assert saved.stat().st_size <= 1024
+        loc("#file").set_input_files(saved)
+        expect(loc("#status")).to_have_text("已导入独立参数")
+        with wave.open(str(download("wav"))) as pcm:
+            assert pcm.getnframes() == 240000
+            pcm.setpos(9 * 24000)
+            assert any(pcm.readframes(24000))
+        loc('[data-id="laser"]').click()
+        expect(loc("#filename")).to_have_text("laser.wav")
+        done()
         for budget in (256, 1024, 4096):
             loc(f'[data-budget="{budget}"]').click()
             done()
@@ -196,6 +217,7 @@ def check_archmage(browser, url, all_sounds):
     loc = page.locator
     page.goto(url)
     expect(loc("html")).to_have_attribute("lang", "en")
+    expect(loc(".library .note")).to_contain_text("0.1 to 10 s")
     expect(loc("#language")).to_have_value("en")
     expect(loc("#status")).to_have_text("Fit complete")
     assert len(requests) == 1 and requests[0].endswith("/laser.wav")

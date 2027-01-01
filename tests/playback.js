@@ -38,7 +38,7 @@
       const patch = {
         ...base,
         budget,
-        samples: sharp ? 120000 : 2400,
+        samples: sharp ? 240000 : 2400,
         seed: sharp ? 0xffffffff : 0x9e3779b9,
         tones: [tone, { ...tone, times: [] }],
         noises: [
@@ -72,6 +72,11 @@
     }
   }
   const valid = encode({ ...base, tones: [tone] })
+  for (const count of [2399, 240001]) {
+    const invalid = valid.slice()
+    new DataView(invalid.buffer, invalid.byteOffset, invalid.byteLength).setUint32(9, count, true)
+    reject(invalid)
+  }
   for (let i = 0; i < valid.length; i++) reject(valid.slice(0, i))
   reject(new Uint8Array([...valid, 0]))
   for (const [pos, value] of [

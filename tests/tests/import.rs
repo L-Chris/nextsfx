@@ -28,8 +28,8 @@ fn source(name: &str, len: usize, hz: f32) -> Result<Vec<f32>, String> {
 #[test]
 fn exact_duration_limits_and_stereo_downmix() {
     assert!(source("short", 4799, 400.).is_err());
-    assert!(source("long", 240001, 400.).is_err());
-    assert_eq!(source("max", 240000, 400.).unwrap().len(), 120000);
+    assert!(source("long", 480001, 400.).is_err());
+    assert_eq!(source("max", 480000, 400.).unwrap().len(), 240000);
     let x = source("min", 4800, 400.).unwrap();
     assert_eq!(x.len(), 2400);
     // Left channel peak is ~0.834, right is silent.

@@ -45,7 +45,7 @@ function decode(input) {
     nn = bytes[14],
     nh = bytes[15]
   check(budget <= 2 && bytes.length <= 256 * 4 ** budget)
-  check(samples >= 2400 && samples <= 120000)
+  check(samples >= 2400 && samples <= 240000)
   check(nt <= 4 << budget && nn <= 2 << budget && nh <= 32)
 
   let offset = 16

@@ -251,11 +251,11 @@ fn wav_duration_limits_and_downmix() {
     let short = write_wav("short", 4799, 400.0, 24, true);
     assert!(load_wav(&short).is_err());
     std::fs::remove_file(short).unwrap();
-    let long = write_wav("long", 240001, 400.0, 24, true);
+    let long = write_wav("long", 480001, 400.0, 24, true);
     assert!(load_wav(&long).is_err());
     std::fs::remove_file(long).unwrap();
-    let max = write_wav("max", 240000, 400.0, 24, true);
-    assert_eq!(load_wav(&max).unwrap().len(), 120000);
+    let max = write_wav("max", 480000, 400.0, 24, true);
+    assert_eq!(load_wav(&max).unwrap().len(), 240000);
     std::fs::remove_file(max).unwrap();
     let min = write_wav("min", 4800, 400.0, 24, true);
     let x = load_wav(&min).unwrap();

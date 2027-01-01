@@ -25,7 +25,7 @@ let job,
   noticeTimer,
   activeSample
 function notice(message) {
-  const error = String(message)
+  const error = message instanceof Error ? message.message : String(message)
   let text = t(error)
   if (language === 'en' && /[一-鿿]/.test(text))
     text = t(error.includes('WAV') ? '无法读取音频' : '无法读取参数文件')

@@ -1,3 +1,5 @@
+const sampleRate = 24000
+
 // Web Audio handles the codec. Some decoders include the encoder's padding.
 // Read the optional Xing/Info frame count and LAME-compatible gapless tag
 // before decodeAudioData detaches the buffer. See FFmpeg libavformat/mp3dec.c.
@@ -25,7 +27,7 @@ function gapless(bytes) {
   const padding = ((bytes[p + 22] & 15) << 8) | bytes[p + 23]
   const length = raw - delay - padding
   if (length > 0 && delay + padding > 0) {
-    const frames = (n) => Math.round((n * 24000) / rate)
+    const frames = (n) => Math.round((n * sampleRate) / rate)
     return { raw: frames(raw), start: frames(delay), length: frames(length) }
   }
 }
@@ -34,7 +36,7 @@ export async function decodeMp3(bytes) {
   const tag = gapless(bytes)
   let decoded
   try {
-    const context = new OfflineAudioContext(1, 1, 24000)
+    const context = new OfflineAudioContext(1, 1, sampleRate)
     decoded = await context.decodeAudioData(bytes.buffer)
   } catch {
     throw Error('无法解码 MP3，请检查文件或尝试其他浏览器')
@@ -43,7 +45,8 @@ export async function decodeMp3(bytes) {
   const trim = tag && Math.abs(decoded.length - tag.raw) <= 1
   const start = trim ? tag.start : 0
   const length = trim ? tag.length : decoded.length
-  if (length < 2400 || length > 120000) throw Error('MP3 解码后的时长需在 0.1 到 5 秒之间')
+  if (length < sampleRate / 10 || length > sampleRate * 10)
+    throw Error('MP3 解码后的时长需在 0.1 到 10 秒之间')
   return Array.from({ length: decoded.numberOfChannels }, (_, i) =>
     decoded.getChannelData(i).subarray(start, start + length),
   )

@@ -13,7 +13,7 @@ def preview(path):
     with wave.open(str(path), "rb") as wav:
         frames = wav.getnframes()
         seconds = frames / wav.getframerate()
-        if not 0.1 <= seconds <= 5 or wav.getsampwidth() != 2:
+        if not 0.1 <= seconds <= 10 or wav.getsampwidth() != 2:
             raise ValueError(f"Invalid 16-bit preview source: {path}")
         data = array.array("h", wav.readframes(frames))
         if sys.byteorder == "big":

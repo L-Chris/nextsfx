@@ -398,7 +398,7 @@ pub fn fit(
     if !(tinysfx_core::MIN_SAMPLES as usize..=tinysfx_core::MAX_SAMPLES as usize)
         .contains(&samples.len())
     {
-        return Err("需要 0.1 到 5 秒的单声道输入".into());
+        return Err("需要 0.1 到 10 秒的单声道输入".into());
     }
     if samples.iter().any(|s| !s.is_finite()) {
         return Err("音频包含非有限采样".into());

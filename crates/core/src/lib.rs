@@ -36,5 +36,5 @@ pub const SAMPLE_RATE: u32 = 24000;
 /// 最短时长 0.1 秒对应的采样数。
 pub const MIN_SAMPLES: u32 = SAMPLE_RATE / 10;
 
-/// 最长时长 5 秒对应的采样数。
-pub const MAX_SAMPLES: u32 = SAMPLE_RATE * 5;
+/// 最长时长 10 秒对应的采样数。
+pub const MAX_SAMPLES: u32 = SAMPLE_RATE * 10;

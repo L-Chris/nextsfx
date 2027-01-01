@@ -1,7 +1,7 @@
 //! WAV 读取：hound 解码、多声道下混、Kaiser 窗 sinc 多相抗混叠重采样到 24 kHz。
 //!
 //! 支持 8/16/24/32-bit 整数与 32-bit 浮点 PCM，任意声道数；采样率上限 384 kHz。
-//! 读取前按源端帧数与采样率用 u64 交叉乘法严格拒绝短于 0.1 秒或长于 5 秒的文件，
+//! 读取前按源端帧数与采样率用 u64 交叉乘法严格拒绝短于 0.1 秒或长于 10 秒的文件，
 //! 避免巨大分配；拒绝非有限（NaN/Inf）样本。
 
 use hound::{SampleFormat, WavReader};
@@ -9,14 +9,14 @@ use std::{
     io::{Cursor, Read},
     path::Path,
 };
-use tinysfx_core::SAMPLE_RATE;
+use tinysfx_core::{MAX_SAMPLES, MIN_SAMPLES, SAMPLE_RATE};
 
 /// 允许的最高源采样率（Hz）。
 const MAX_SOURCE_RATE: u32 = 384_000;
 
 /// 读取 WAV 并返回单声道、24 kHz 的 f32 样本（约 [-1, 1]）。
 ///
-/// 时长必须落在 `[0.1, 5]` 秒（含端点），否则返回 `Err`。
+/// 时长必须落在 `[0.1, 10]` 秒（含端点），否则返回 `Err`。
 pub fn load_wav(path: &Path) -> Result<Vec<f32>, String> {
     read_samples(WavReader::open(path).map_err(|e| format!("无法打开 WAV：{e}"))?)
 }
@@ -41,17 +41,18 @@ fn read_samples(mut reader: WavReader<impl Read>) -> Result<Vec<f32>, String> {
         return Err(format!("WAV 位深 {} 不支持", spec.bits_per_sample));
     }
 
-    // 读取前严格校验时长：frames/rate ∈ [0.1, 5]，用 u64 交叉乘法避免浮点与溢出。
+    // 读取前严格校验时长：frames/rate ∈ [0.1, 10]，用 u64 交叉乘法避免浮点与溢出。
     let frames = reader.duration() as u64;
     let rate = spec.sample_rate as u64;
     if frames == 0 {
         return Err("WAV 不含任何样本".into());
     }
-    if frames * 10 < rate {
+    let scaled_frames = frames * u64::from(SAMPLE_RATE);
+    if scaled_frames < rate * u64::from(MIN_SAMPLES) {
         return Err(format!("WAV 时长短于 0.1 秒（{frames} 帧 @ {rate} Hz）"));
     }
-    if frames > rate * 5 {
-        return Err(format!("WAV 时长超过 5 秒（{frames} 帧 @ {rate} Hz）"));
+    if scaled_frames > rate * u64::from(MAX_SAMPLES) {
+        return Err(format!("WAV 时长超过 10 秒（{frames} 帧 @ {rate} Hz）"));
     }
 
     let channels = spec.channels as usize;

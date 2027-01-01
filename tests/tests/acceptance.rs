@@ -128,7 +128,7 @@ fn minimal_noise_patch_still_plays() {
 #[test]
 fn direct_fit_rejects_invalid_input_before_analysis() {
     let cancel = AtomicBool::new(false);
-    for x in [vec![0.0; 2399], vec![0.0; 120001], vec![f32::NAN; 2400]] {
+    for x in [vec![0.0; 2399], vec![0.0; 240001], vec![f32::NAN; 2400]] {
         assert!(
             fit(&x, Budget::B256, 5, &cancel, |_| panic!(
                 "invalid input was analyzed"

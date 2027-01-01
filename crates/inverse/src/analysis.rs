@@ -517,7 +517,8 @@ fn estimate_noise(
 /// 能量，利于风 / 爆炸等非稳态输入。
 pub fn initial_candidates(samples: &[f32], budget: Budget, cancel: &AtomicBool) -> Vec<Patch> {
     let (max_tones, max_noises, npts) = budget.limits();
-    let count = samples.len().clamp(2400, 120_000) as u32;
+    // fit 在分析前已检查时长，所有候选都使用完整输入。
+    let count = samples.len() as u32;
     let dur = count as f32 / SR;
     let (tracks, frame_mags, _) = track_peaks(samples, cancel);
 

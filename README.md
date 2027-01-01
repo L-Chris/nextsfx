@@ -5,7 +5,7 @@
 
 **[在线打开 resfx](https://l-chris.github.io/resfx/)** · [原声与合成对比](https://l-chris.github.io/resfx/compare.html#archmage/charge) · [样本来源](samples/README.md) · [测试报告](docs/REPORT.md) · [SFX 格式](crates/core/FORMAT.md)
 
-把 0.1 到 5 秒的 WAV 或 MP3 音效拟合成可编辑的正弦、噪声和瞬态参数。网页通过 WebAssembly 运行 Rust 算法，音频留在浏览器里。导出的 `.sfx` 只含参数，在另一台设备上也可以独立合成。
+把 0.1 到 10 秒的 WAV 或 MP3 音效拟合成可编辑的正弦、噪声和瞬态参数。网页通过 WebAssembly 运行 Rust 算法，音频留在浏览器里。导出的 `.sfx` 只含参数，在另一台设备上也可以独立合成。
 
 ## 在浏览器里试听
 
@@ -128,7 +128,7 @@ python tests/browser.py --game
 python tests/browser.py --url https://l-chris.github.io/resfx/
 ```
 
-默认测试覆盖 JS 和 Rust 输出一致性、MP3 拖拽和选择、中英文、语言回退、独立参数导入、编辑、播放、下载和切换爆炸音效时的页面高度。`--full` 测试原始七段音效的三档预算。`--game` 逐一拟合 125 个游戏样本。构建时由 `scripts/catalog.py` 校验 WAV、生成波形缩略图和时长，页面只在选择对应音效时加载完整音频。
+默认测试覆盖 JS 和 Rust 输出一致性、MP3 拖拽和选择、中英文、语言回退、独立参数导入、编辑、播放、下载和切换爆炸音效时的页面高度。`--full` 验证 10 秒音效的拟合、独立回放和七段示例的三档预算。`--game` 逐一拟合 125 个游戏样本。构建时由 `scripts/catalog.py` 校验 WAV、生成波形缩略图和时长，页面只在选择对应音效时加载完整音频。
 
 [Web 工作流](.github/workflows/pages.yml) 在 Ubuntu 上运行 Rust 检查、WASM 构建和 Chromium 验收。只有 main 的成功构建会将 `target/site` 发布到 GitHub Pages。仓库 Pages 来源选择 GitHub Actions。无需提交编译产物。
 

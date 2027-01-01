@@ -30,7 +30,7 @@ pub struct Patch {
     pub budget: Budget,
     /// 噪声随机种子（确定性合成）。
     pub seed: u32,
-    /// 采样数，必须在 `MIN_SAMPLES..=MAX_SAMPLES`（0.1–5 秒）。
+    /// 采样数，必须在 `MIN_SAMPLES..=MAX_SAMPLES`（0.1–10 秒）。
     pub samples: u32,
     /// 正弦层。
     pub tones: Vec<Tone>,
@@ -133,7 +133,7 @@ pub fn validate(patch: &Patch) -> Result<(), String> {
     let (max_tones, max_noises, _) = patch.budget.limits();
     if patch.samples < MIN_SAMPLES || patch.samples > MAX_SAMPLES {
         return Err(format!(
-            "samples {} out of range [{MIN_SAMPLES}, {MAX_SAMPLES}] (0.1..=5 s)",
+            "samples {} out of range [{MIN_SAMPLES}, {MAX_SAMPLES}] (0.1..=10 s)",
             patch.samples
         ));
     }
@@ -293,7 +293,7 @@ mod tests {
         bad.samples = 2399;
         assert!(validate(&bad).is_err());
         bad = base.clone();
-        bad.samples = 120001;
+        bad.samples = MAX_SAMPLES + 1;
         assert!(validate(&bad).is_err());
         bad = base.clone();
         bad.samples = u32::MAX;

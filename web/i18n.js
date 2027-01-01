@@ -29,7 +29,7 @@ const english = {
   搜索音效: 'Search',
   音效列表: 'Sounds',
   没有匹配的音效: 'No matches',
-  '支持 0.1 – 5 秒音效': 'Audio clips from 0.1 to 5 s',
+  '支持 0.1 – 10 秒音效': 'Audio clips from 0.1 to 10 s',
   '自动转换为 24 kHz 单声道': 'Converted to 24 kHz mono',
   '载入音效…': 'Loading…',
   原声: 'Original',
@@ -121,8 +121,8 @@ const english = {
   无法读取参数文件: 'Invalid or incomplete patch',
   '无法解码 MP3，请检查文件或尝试其他浏览器':
     'Cannot decode MP3. Check the file or try another browser.',
-  'MP3 解码后的时长需在 0.1 到 5 秒之间': 'Decoded MP3 audio must be between 0.1 and 5 seconds.',
-  无法读取音频: 'Cannot read this WAV. Use 0.1–5 seconds of PCM audio.',
+  'MP3 解码后的时长需在 0.1 到 10 秒之间': 'Decoded MP3 audio must be between 0.1 and 10 seconds.',
+  无法读取音频: 'Cannot read this WAV. Use 0.1–10 seconds of PCM audio.',
   松开以导入音效或参数: 'Drop to import audio or a patch',
 }
 
