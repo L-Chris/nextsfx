@@ -42,7 +42,7 @@
 
 ## 复现
 
-按 [README](../README.md) 安装 Rust、wasm-bindgen，再用 Node.js 22.7 或更高版本加载两个本地构建。下列命令只在本机生成测量数据。省略最后的音效 ID 会测量全部 42 段。WebAssembly 实现、工具链与浮点舍入可能影响搜索轨迹。
+按[开发与测试](DEVELOPMENT.zh-CN.md)安装 Rust、wasm-bindgen，再用 Node.js 22.7 或更高版本加载两个本地构建。下列命令只在本机生成测量数据。省略最后的音效 ID 会测量全部 42 段。WebAssembly 实现、工具链与浮点舍入可能影响搜索轨迹。
 
 ```sh
 git worktree add --detach ../resfx-reference 9020c03
@@ -96,7 +96,7 @@ node tests/matching.mjs ../resfx-reference/target/site > target/matching.csv
 
 ## 验收与复现
 
-按 [README](../README.md) 准备 Rust、wasm-bindgen 和 Playwright。上表保留当时的测量数据，历史测量脚本见 [6808504](https://github.com/L-Chris/resfx/blob/6808504/scripts/compare.mjs)。
+按[开发与测试](DEVELOPMENT.zh-CN.md)准备 Rust、wasm-bindgen 和 Playwright。上表保留当时的测量数据，历史测量脚本见 [6808504](https://github.com/L-Chris/resfx/blob/6808504/scripts/compare.mjs)。
 
 - 新版 43 组均通过预算、长度、有限值和 JSON 往返检查。不同工具链或平台的浮点实现可能让搜索走向不同的解。
 - 原生 Rust 测量使用 `cargo run --release --locked -p resfx-check -- 500`，仅用于检查算法和独立解码。七段音效 × 三种预算全部优于各自初始解。[原始记录](results.csv) 包含压缩倍数、耗时、初始和最佳损失以及谱收敛误差。原生结果不能与 WASM 的计时直接混用。

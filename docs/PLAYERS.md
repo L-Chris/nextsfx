@@ -51,7 +51,7 @@ JS 文件含 MIT 许可和 Web Audio 辅助函数。Rust 列包含 WASM 及 wasm
 
 ## 复现
 
-按 [README](../README.md) 准备 Web 工具链和 Python Playwright。运行以下命令会在本机启动临时 HTTP 服务，并将实测 CSV 写到 target/players。
+按[开发与测试](DEVELOPMENT.zh-CN.md)准备 Web 工具链和 Python Playwright。运行以下命令会在本机启动临时 HTTP 服务，并将实测 CSV 写到 target/players。
 
 ```sh
 bash scripts/build-web.sh
