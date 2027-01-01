@@ -3,25 +3,32 @@
 > [!IMPORTANT]
 > **本项目由 Qwen 4 开发**
 
-将 0.1 到 5 秒的 WAV 音效拟合成一组可以编辑的振荡器和噪声参数。保存的 `.sfx` 在没有原始录音的机器上也能独立合成。适合比较游戏音效的存储成本与音色保真度。
+**[在线打开 nextsfx](https://l-chris.github.io/nextsfx/)** · [样本来源](samples/README.md) · [测试报告](docs/REPORT.md) · [SFX1 格式](crates/core/FORMAT.md)
 
-## 快速开始
+把 0.1 到 5 秒的 WAV 音效拟合成可编辑的振荡器和噪声参数。网页通过 WebAssembly 运行 Rust 算法，音频留在浏览器里。导出的 `.sfx` 只含参数，在另一台设备上也可以独立合成。
 
-从源码运行需要支持 Rust 2024 的稳定版 Rust。Windows 推荐使用 x64 MSVC 工具链，安装 Visual Studio Build Tools 的 C++ 桌面开发组件和 Windows SDK。macOS 需要 Xcode 命令行工具。Ubuntu 需要 C 编译工具以及 ALSA、X11、Wayland 和 OpenGL 开发库。
+## 在浏览器里试听
+
+1. 打开页面后默认运行「激光射击」示例。选择左侧七段音效之一，或拖入本地 WAV。手机上可以横向滑动列表。
+2. 切换 **256 B / 1 KB / 4 KB**，网页会按新预算重新拟合。想让优化器运行更久，可以调整迭代次数再点「开始拟合」。点击「停止优化」或按 Esc 可保留已收到的最佳解。
+3. 点击「播放原声」和「播放合成」，用 **A/B** 在相同位置切换。点波形跳转，点循环图标反复试听。快捷键 A 和 B 分别控制原声和合成，S 切换，L 循环。
+4. 「频谱对比」按对数频率显示平均幅度，「拟合损失」显示每轮最佳值。右侧可以选振荡器或噪声层，修改频率、衰减、相位和噪声参数。切换振幅包络或频率曲线，拖动控制点或输入数值。时间点在起音处更密集。
+5. 从右上角导出二进制参数、JSON 或 16 位合成 WAV。重新打开页面，直接导入 `.sfx` 或 JSON 即可独立试听和编辑。导入新文件、切换示例或重新拟合会替换当前结果，请先保存需要的修改。
+
+需要支持 WebAssembly SIMD、模块化 Web Worker 和 Web Audio 的现代浏览器。应用不依赖账号或计算服务器。页面本身和公开测试样本由 GitHub Pages 提供。
+
+## 本地 Web 开发
+
+需要稳定版 Rust（2024 edition）、Python 3 和与锁文件匹配的 wasm-bindgen CLI。构建只生成网站文件。
 
 ```sh
-cargo run --locked --release -p tinysfx-app
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.131
+bash scripts/build-web.sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory target/site
 ```
 
-macOS 可在项目根目录运行 `bash scripts/package-macos.sh`，生成包含样本的 `dist/nextsfx.app`。这是本机签名的测试构建，未公证。
-
-在 Windows x64 上完整解压后打开 `nextsfx.exe`，保留旁边的 `samples` 目录即可访问七个样本。也可以给程序传入一个 WAV、二进制参数或 JSON 路径。
-
-1. 将 WAV 拖入窗口，或点 **Import file…**。可从 **Test samples** 里的 `button.wav` 或 `laser.wav` 开始。
-2. 在左侧选预算和迭代次数，点 **Analyze**。按 **Esc** 或点分析区的 **Stop** 提前结束，保留当前最佳解。曲线记录该次分析的最佳损失。
-3. 用 **A** 听原声，**B** 听合成声。**A/B** 切换时保留播放位置，**L** 切换循环，空格暂停或继续，**S** 停止。点击波形可以定位。
-4. 分析完成后，在右侧选择正弦或噪声分量，拖动曲线点，调整衰减、相位或种子。合成试听与文件使用同一份量化参数。切换到更小预算会截断超出上限的分量并重采样曲线，比较不同预算时请分别重新分析。
-5. 点 **Save .sfx** 保存独立二进制，或用 **Save JSON** 导出文本。重启后直接打开参数即可播放和编辑。没有输出设备时仍可分析和导出。
+在浏览器打开 [localhost:8000](http://localhost:8000/)。修改代码后重新运行构建脚本并刷新。请通过 HTTP 访问，以便浏览器能加载工作线程、WASM 和样本。
 
 ## 方法与限制
 
@@ -63,23 +70,36 @@ fn render_sfx(bytes: &[u8]) -> Result<Vec<f32>, String> {
 
 播放时不需要 WAV、路径、频谱、分析库、窗口或模型。相同构建下相同参数和随机种子可重复合成。不同平台的浮点函数可能存在末位差异。
 
-## 测试与试听
+## 验证与部署
 
 ```sh
 cargo test --locked --workspace
-cargo run --locked --release -p nextsfx-check -- 96
+cargo test --locked -p tinysfx-core --no-default-features
+cargo run --release --locked -p nextsfx-check -- 96
 ```
 
-第二条命令对[七种样本](samples/README.md)各跑三档预算，并用新的子进程读取导出的参数重建 WAV。打开 `target/listen/index.html` 可以离线试听，旁边有每组的 WAV、二进制参数、JSON 和 `results.csv`。详细数据与局限见[测试报告](docs/REPORT.md)。
+最后一条命令会按三档预算测试七个样本，并用独立进程从导出的参数重建 WAV。结果保存在 `target/listen/`，包含 WAV、SFX、JSON 和测量表。网页直接对原始 WAV 求解。
+
+构建好 `target/site` 后，可以在 Python 虚拟环境中运行浏览器验收。脚本默认启动临时本地 HTTP 服务。
+
+```sh
+python -m pip install playwright==1.66.1
+python -m playwright install chromium
+python tests/browser.py --full
+python tests/browser.py --url https://l-chris.github.io/nextsfx/
+```
+
+[Web 工作流](.github/workflows/pages.yml) 在 Ubuntu 上运行 Rust 检查、WASM 构建和 Chromium 验收。只有 main 的成功构建会将 `target/site` 发布到 GitHub Pages。仓库 Pages 来源选择 GitHub Actions。无需提交编译产物。
 
 ## 项目结构
 
-| 包 | 职责 |
+| 路径 | 职责 |
 | --- | --- |
-| [tinysfx-core](crates/core) | 声音参数、确定性合成、[二进制格式](crates/core/FORMAT.md)与 JSON |
-| [tinysfx-inverse](crates/inverse) | WAV 读入、时频分析、初始估计和迭代优化 |
-| [tinysfx-app](crates/app) | egui / eframe 桌面界面和 cpal 设备播放 |
-| [nextsfx-check](tests) | 独立测量、文件往返校验和试听页生成 |
+| [crates/core](crates/core) | 参数、确定性合成、SFX1 编解码与 JSON |
+| [crates/inverse](crates/inverse) | WAV 下混与重采样、STFT、初始估计、损失与优化 |
+| [crates/web](crates/web) | Rust 算法的 WebAssembly 接口 |
+| [web](web) | 静态页面、浏览器音频、独立的拟合与渲染工作线程 |
+| [tests](tests) | 浏览器验收、独立测量与文件往返测试 |
 
 ## 许可
 

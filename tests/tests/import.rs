@@ -98,3 +98,24 @@ fn malformed_float_audio_is_rejected() {
     fs::remove_file(path).unwrap();
     assert!(result.is_err());
 }
+
+#[test]
+fn browser_bytes_match_path_for_all_samples() {
+    use tinysfx_inverse::decode_wav;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples");
+    for name in [
+        "metal",
+        "glass",
+        "button",
+        "laser",
+        "explosion",
+        "wind",
+        "magic",
+    ] {
+        let path = dir.join(format!("{name}.wav"));
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(decode_wav(&bytes).unwrap(), load_wav(&path).unwrap());
+        assert!(decode_wav(&bytes[..bytes.len() / 2]).is_err());
+    }
+    assert!(decode_wav(b"not a wave").is_err());
+}

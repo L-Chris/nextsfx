@@ -19,7 +19,7 @@ mod wav;
 pub use fit::{Progress, fit};
 pub use loss::{LossWeights, loss, loss_with_weights};
 pub use spectrum::spectrum;
-pub use wav::load_wav;
+pub use wav::{decode_wav, load_wav};
 
 // 便捷再导出核心类型，便于上层只依赖本 crate。
 pub use tinysfx_core::{Budget, Noise, Patch, SAMPLE_RATE, Tone};

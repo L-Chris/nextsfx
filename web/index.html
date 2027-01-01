@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d1015" />
+    <title>nextsfx · 音效逆向合成</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2355e4c1'/%3E%3Cpath stroke='%23101419' stroke-width='3' stroke-linecap='round' d='M6 14v4m5-9v14m5-18v22m5-17v12m5-8v4'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <h1><i data-icon="logo"></i>next<em>sfx</em></h1>
+        <span class="subtitle">音效逆向合成</span>
+        <span class="local"><i data-icon="shield"></i>本地处理</span>
+        <a
+          class="github"
+          href="https://github.com/L-Chris/nextsfx"
+          aria-label="GitHub 源码"
+          title="GitHub 源码"
+          target="_blank"
+          rel="noopener"
+          ><i data-icon="github"></i
+        ></a>
+        <div class="exports">
+          <button id="export" aria-expanded="false" aria-controls="formats" disabled>
+            <i data-icon="download"></i>导出<i data-icon="down"></i>
+          </button>
+          <div id="formats" hidden>
+            <button data-save="sfx">合成参数 <small>.sfx</small></button>
+            <button data-save="json">可编辑参数 <small>.json</small></button>
+            <button data-save="wav">合成音频 <small>.wav</small></button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <aside class="library card">
+        <h2><i data-icon="folder"></i>音效库</h2>
+        <input id="file" type="file" hidden accept=".wav,.sfx,.json" />
+        <button id="import">
+          <i data-icon="upload"></i><strong>导入文件</strong><span>点击或拖入 WAV / SFX / JSON</span>
+        </button>
+        <div class="section-label">测试音效 <small>07</small></div>
+        <div id="samples"></div>
+        <div class="note">支持 0.1 – 5 秒 WAV 音效<br />自动转换为 24 kHz 单声道</div>
+      </aside>
+      <div class="center">
+        <section class="card scope">
+          <div class="row track">
+            <div>
+              <h2 id="title">载入音效…</h2>
+              <span id="filename"></span>
+            </div>
+            <span class="mono" id="time">0.000 / 0.000 s</span>
+          </div>
+          <div class="plots">
+            <div class="lane">
+              <div class="row">
+                <strong><b>A</b>原声</strong><span id="sourceSize">—</span>
+              </div>
+              <canvas id="waveA" aria-label="原始音频波形"></canvas>
+            </div>
+            <div class="lane violet">
+              <div class="row">
+                <strong><b>B</b>合成</strong><span id="patchSize">—</span>
+              </div>
+              <canvas id="waveB" aria-label="合成音频波形"></canvas>
+            </div>
+            <div id="ticks" class="row mono"></div>
+            <div id="cursor" hidden></div>
+          </div>
+          <div class="transport">
+            <button id="playA" disabled title="播放原声 (A)">
+              <i data-icon="play"></i><span>播放原声</span><kbd>A</kbd>
+            </button>
+            <button id="playB" disabled title="播放合成 (B)" class="violet">
+              <i data-icon="play"></i><span>播放合成</span><kbd>B</kbd>
+            </button>
+            <button id="switch" disabled title="同位置切换试听 (S)" aria-label="切换原声与合成">
+              A/B
+            </button>
+            <button id="loop" aria-label="循环播放" aria-pressed="false" title="循环播放 (L)">
+              <i data-icon="loop"></i>
+            </button>
+          </div>
+        </section>
+        <section class="card chart">
+          <div class="row chart-top">
+            <div class="tabs">
+              <button id="spectrum" aria-pressed="true">频谱对比</button
+              ><button id="loss" aria-pressed="false">拟合损失</button>
+            </div>
+            <div id="key"><span>原声</span><span class="violet">合成</span></div>
+            <span class="mono" id="delta" hidden></span>
+          </div>
+          <canvas
+            id="graph"
+            title="横轴为频率 (Hz)，纵轴为幅度 (dBFS)"
+            aria-label="频谱或损失曲线"
+          ></canvas>
+        </section>
+      </div>
+      <aside class="tools">
+        <section class="card fit">
+          <h2><i data-icon="tune"></i>逆向拟合</h2>
+          <div class="label">参数预算</div>
+          <div id="budgets">
+            <button data-budget="256">256 B</button
+            ><button data-budget="1024" aria-pressed="true">1 KB</button
+            ><button data-budget="4096">4 KB</button>
+          </div>
+          <label class="row"
+            >迭代次数<select id="rounds">
+              <option>24</option>
+              <option selected>96</option>
+              <option>200</option>
+              <option>500</option>
+              <option>1000</option>
+            </select></label
+          >
+          <button id="fit" class="primary" disabled>
+            <i data-icon="spark"></i><span>开始拟合</span>
+          </button>
+          <div class="row state">
+            <span id="status" role="status">正在加载引擎</span><span id="progress" class="mono"></span>
+          </div>
+          <progress id="bar" max="96" value="0"></progress>
+        </section>
+        <section class="card params">
+          <h2>
+            <i data-icon="wave"></i>合成参数<button
+              id="reset"
+              title="恢复本次拟合或导入的参数"
+              aria-label="恢复参数"
+              disabled
+            >
+              <i data-icon="reset"></i>
+            </button>
+          </h2>
+          <fieldset id="editor" disabled>
+            <select id="component" aria-label="声音分量">
+              <option>等待合成参数</option>
+            </select>
+            <div id="controls"></div>
+            <div class="row envelope">
+              <select id="curve" aria-label="控制曲线">
+                <option value="amp">振幅包络</option>
+                <option value="freq">频率曲线</option></select
+              ><span id="hint" title="控制点按时间平方分布，拖动可编辑">拖动控制点</span>
+            </div>
+            <canvas id="points" aria-label="拖动编辑包络控制点"></canvas>
+            <div class="row point">
+              <label>节点 <input id="node" type="number" min="1" value="1" /></label
+              ><input id="value" type="number" aria-label="节点值" min="0" max="1" step="0.001" />
+            </div>
+          </fieldset>
+        </section>
+      </aside>
+      <section class="card stats">
+        <div><span>原始大小</span><strong id="original">—</strong></div>
+        <div><span>参数大小</span><strong id="packed">—</strong></div>
+        <div><span>压缩倍数</span><strong id="ratio">—</strong></div>
+        <div><span>拟合误差</span><strong id="error">—</strong></div>
+        <div><span>合成耗时</span><strong id="latency">—</strong></div>
+      </section>
+    </main>
+    <footer class="wrap row">
+      <span>nextsfx <span>·</span> Rust + WebAssembly</span>
+      <a
+        href="https://github.com/L-Chris/nextsfx/blob/main/samples/README.md"
+        target="_blank"
+        rel="noopener"
+        >样本来源与许可 ↗</a
+      >
+    </footer>
+    <div id="notice" role="alert" hidden></div>
+  </body>
+</html>

@@ -150,13 +150,6 @@ fn main() -> Result<()> {
         }
     }
     fs::write(dir.join("results.csv"), &table)?;
-    fs::write(
-        dir.join("index.html"),
-        include_str!("../listen.html").replace("@@DATA@@", table.trim()),
-    )?;
-    println!(
-        "{improved}/21 improved. Open {}",
-        dir.join("index.html").display()
-    );
+    println!("{improved}/21 improved. Results in {}", dir.display());
     Ok(())
 }

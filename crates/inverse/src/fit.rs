@@ -111,9 +111,9 @@ fn build_order(p: &Patch) -> Vec<Coord> {
         v.push(Coord::ToneDecay(t));
         v.push(Coord::TonePhase(t));
     }
-    for n in 0..p.noises.len() {
+    for (n, noise) in p.noises.iter().enumerate() {
         v.push(Coord::NoiseDecay(n));
-        if p.noises[n].center != 0.0 {
+        if noise.center != 0.0 {
             v.push(Coord::NoiseCenter(n));
             v.push(Coord::NoiseBw(n));
         }

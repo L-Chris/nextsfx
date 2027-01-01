@@ -1,0 +1,422 @@
+import { icon } from './icons.js'
+import { waveform, chart } from './plots.js'
+import { player } from './audio.js'
+import { editor } from './editor.js'
+
+const $ = (id) => document.getElementById(id)
+const presets = [
+  ['metal', '金属敲击'],
+  ['glass', '玻璃碰撞'],
+  ['button', '按钮提示音'],
+  ['laser', '激光射击'],
+  ['explosion', '爆炸'],
+  ['wind', '风声'],
+  ['magic', '魔法释放'],
+]
+const worker = () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' })
+const bytesFor = { B256: 256, K1: 1024, K4: 4096 }
+const fmtSize = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B')
+let original,
+  result,
+  saved,
+  budget = 1024,
+  history = [],
+  showLoss = false,
+  title = '',
+  filename = ''
+let job,
+  generation = 0,
+  loadId = 0,
+  editTimer,
+  noticeTimer,
+  activeSample
+function notice(message) {
+  $('notice').textContent = String(message)
+  $('notice').hidden = false
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => ($('notice').hidden = true), 5000)
+}
+function rpcWorker() {
+  const w = worker(),
+    pending = new Map()
+  let serial = 0
+  w.onmessage = ({ data }) => {
+    const receiver = pending.get(data.id)
+    pending.delete(data.id)
+    if (data.failure) receiver.reject(data.failure)
+    else receiver.resolve(data)
+  }
+  w.onerror = () => {
+    pending.forEach((p) => p.reject('无法加载音频引擎，请刷新重试'))
+    pending.clear()
+  }
+  return (data) =>
+    new Promise((resolve, reject) => {
+      const id = ++serial
+      pending.set(id, { resolve, reject })
+      w.postMessage({ ...data, id })
+    })
+}
+const render = rpcWorker()
+const duration = () => (original ?? result)?.samples.length / 24000 || 0
+let lastTransport = ''
+const sound = player((side, playing, t, loop) => {
+  const d = duration()
+  $('time').textContent = t.toFixed(3) + ' / ' + d.toFixed(3) + ' s'
+  $('cursor').hidden = !t
+  $('cursor').style.left = (d ? (100 * t) / d : 0) + '%'
+  if (lastTransport === side + playing + loop) return
+  lastTransport = side + playing + loop
+  $('loop').setAttribute('aria-pressed', loop)
+  for (const key of ['A', 'B']) {
+    const btn = $('play' + key),
+      on = side === key && playing
+    btn.classList.toggle('playing', on)
+    btn.querySelector('i').innerHTML = icon(on ? 'pause' : 'play')
+    btn.querySelector('span').textContent = (on ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成')
+  }
+}, notice)
+
+function drawChart() {
+  chart($('graph'), original?.spectrum, result?.spectrum, history, showLoss)
+  $('delta').textContent = history.length
+    ? history[0].toFixed(3) + ' → ' + history.at(-1).toFixed(3)
+    : '—'
+}
+function draw() {
+  const peak = Math.max(original?.peak ?? 0, result?.peak ?? 0)
+  waveform($('waveA'), original?.samples, false, false, peak)
+  waveform($('waveB'), result?.samples, false, false, peak)
+  const ticks = Array.from({ length: 6 }, (_, i) => {
+    const span = document.createElement('span')
+    span.textContent = ((i * duration()) / 5).toFixed(2) + 's'
+    return span
+  })
+  $('ticks').replaceChildren(...ticks)
+  drawChart()
+}
+function update() {
+  $('title').textContent = title
+  $('title').title = filename
+  $('filename').textContent = title !== filename ? filename : ''
+  $('playA').disabled = !original
+  $('playB').disabled = $('export').disabled = !result
+  $('switch').disabled = !original || !result
+  $('fit').disabled = !original
+  $('fit').classList.toggle('stopping', !!job)
+  $('fit').querySelector('span').textContent = job ? '停止优化' : '开始拟合'
+  $('fit').querySelector('i').innerHTML = icon(job ? 'stop' : 'spark')
+  $('rounds').disabled = !!job || !original
+  $('reset').disabled = !saved || !!job
+  $('editor').disabled = !!job || !result || !(result.patch.tones.length + result.patch.noises.length)
+  $('original').textContent = $('sourceSize').textContent = original ? fmtSize(original.size) : '—'
+  $('packed').textContent = $('patchSize').textContent = result ? result.bytes.length + ' B' : '—'
+  $('ratio').textContent =
+    original && result ? (original.size / result.bytes.length).toFixed(1) + '×' : '—'
+  $('error').textContent = result?.error?.toFixed(4) ?? '—'
+  $('latency').textContent = result ? result.ms.toFixed(2) + ' ms' : '—'
+  for (const b of $('budgets').children) {
+    b.setAttribute('aria-pressed', +b.dataset.budget === budget)
+    b.disabled = !original
+  }
+  draw()
+}
+function status(label, step = 0, total = 0) {
+  $('status').textContent = label
+  $('progress').textContent = total ? step + ' / ' + total : ''
+  $('bar').max = total || 1
+  $('bar').value = step
+}
+function accept(data, resetEditor) {
+  result = data
+  result.peak ??= peakOf(data.samples)
+  sound.set('B', data.samples)
+  if (resetEditor) edit.load(data.patch)
+  update()
+}
+const edit = editor((patch) => {
+  clearTimeout(editTimer)
+  const token = ++generation
+  $('export').disabled = true
+  editTimer = setTimeout(async () => {
+    try {
+      const next = await render({ text: JSON.stringify(patch), reference: original?.samples })
+      if (token !== generation) return
+      accept(next, false)
+      status('已编辑')
+    } catch (e) {
+      if (token === generation) {
+        notice(e)
+        update()
+      }
+    }
+  }, 35)
+})
+function invalidate() {
+  ++generation
+  clearTimeout(editTimer)
+  job?.terminate()
+  job = null
+}
+function stop() {
+  const steps = history.length - 1
+  invalidate()
+  if (result) saved = result
+  edit.load(result?.patch)
+  status(result ? '已停止 · 保留最佳参数' : '已停止', Math.max(steps, 0), +$('rounds').value)
+  update()
+}
+function fit() {
+  if (!original) return
+  invalidate()
+  const token = generation,
+    rounds = +$('rounds').value
+  history = []
+  result = saved = null
+  sound.set('B', null)
+  edit.load(null)
+  status('分析中', 0, rounds)
+  job = worker()
+  update()
+  const fail = (e) => {
+    if (token !== generation) return
+    stop()
+    status('拟合失败')
+    notice(e)
+  }
+  job.onerror = () => fail('无法运行拟合，请刷新重试')
+  job.onmessage = async ({ data }) => {
+    if (token !== generation) return
+    if (data.failure) return fail(data.failure)
+    try {
+      const frame = await render({ bytes: data.bytes })
+      if (token !== generation) return
+      history = data.history
+      const step = history.length - 1
+      frame.error = history.at(-1)
+      if (data.done) {
+        job.terminate()
+        job = null
+        saved = frame
+      }
+      status(data.done ? '拟合完成' : '优化中', step, rounds)
+      accept(frame, data.done || !result)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  job.postMessage({ type: 'fit', samples: original.samples, budget, rounds })
+}
+$('fit').onclick = () => (job ? stop() : fit())
+$('reset').onclick = () => {
+  if (!saved) return
+  invalidate()
+  accept(saved, true)
+  status('已恢复参数')
+}
+$('budgets').onclick = ({ target }) => {
+  if (!target.dataset.budget || +target.dataset.budget === budget) return
+  budget = +target.dataset.budget
+  fit()
+}
+
+function selectSample(name) {
+  activeSample = name
+  for (const b of $('samples').children) {
+    b.setAttribute('aria-pressed', b.dataset.id === name)
+    waveform(b.querySelector('canvas'), b.pcm, b.dataset.id === name, true)
+  }
+}
+function load(data, name, label, sample) {
+  menu(false)
+  invalidate()
+  sound.stop()
+  history = []
+  title = label
+  filename = name
+  selectSample(sample)
+  original = data.patch ? null : data
+  result = saved = null
+  sound.set('A', original?.samples)
+  if (original) fit()
+  else {
+    budget = bytesFor[data.patch.budget]
+    saved = data
+    accept(data, true)
+    status('已导入独立参数')
+  }
+}
+const peakOf = (pcm) => pcm.reduce((peak, value) => Math.max(peak, Math.abs(value)), 0.001)
+async function readWav(bytes) {
+  const data = await render({ type: 'input', bytes })
+  return { ...data, peak: peakOf(data.samples), size: bytes.byteLength }
+}
+async function openFile(file) {
+  if (!file) return
+  const id = ++loadId
+  try {
+    const ext = file.name.split('.').pop().toLowerCase()
+    const max = { wav: 64 * 1024 * 1024, json: 1024 * 1024, sfx: 4096 }[ext]
+    if (typeof max !== 'number') throw Error('请选择 WAV、.sfx 或 JSON 文件')
+    if (file.size > max) throw Error('文件过大，请检查时长或参数预算')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const data =
+      ext === 'wav'
+        ? await readWav(bytes)
+        : await render(ext === 'sfx' ? { bytes } : { text: new TextDecoder().decode(bytes) })
+    if (id === loadId) load(data, file.name, file.name)
+  } catch (e) {
+    if (id === loadId) notice(e)
+  }
+}
+$('import').onclick = () => $('file').click()
+$('file').onchange = ({ target }) => {
+  openFile(target.files[0])
+  target.value = ''
+}
+window.ondragover = (e) => {
+  e.preventDefault()
+  document.body.classList.add('drag')
+}
+window.ondragleave = (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('drag')
+}
+window.ondrop = (e) => {
+  e.preventDefault()
+  document.body.classList.remove('drag')
+  openFile(e.dataTransfer.files[0])
+}
+for (const [id, label] of presets) {
+  const b = document.createElement('button')
+  b.className = 'sample'
+  b.dataset.id = id
+  b.innerHTML = '<canvas aria-hidden="true"></canvas><span></span><span class="duration">…</span>'
+  b.children[1].textContent = label
+  $('samples').append(b)
+  let pending
+  function request() {
+    pending ??= fetch('./samples/' + id + '.wav')
+      .then(async (res) => {
+        if (!res.ok) throw Error('无法加载 ' + label)
+        const data = await readWav(new Uint8Array(await res.arrayBuffer()))
+        b.pcm = data.samples
+        b.lastChild.textContent = (data.samples.length / 24000).toFixed(2) + 's'
+        waveform(b.firstChild, b.pcm, id === activeSample, true)
+        return data
+      })
+      .catch((e) => {
+        pending = null
+        b.lastChild.textContent = '重试'
+        throw e
+      })
+    return pending
+  }
+  b.onclick = async () => {
+    const seq = ++loadId
+    try {
+      const input = await request()
+      if (seq === loadId) load(input, id + '.wav', label, id)
+    } catch (e) {
+      if (seq === loadId) {
+        notice(e)
+        status('请重试或导入文件')
+      }
+    }
+  }
+  if (id === 'laser') b.click()
+  else request().catch(() => {})
+}
+
+$('playA').onclick = () => sound.play('A', true)
+$('playB').onclick = () => sound.play('B', true)
+$('switch').onclick = sound.swap
+$('loop').onclick = sound.repeat
+for (const el of [$('waveA'), $('waveB')])
+  el.onclick = (e) => sound.seek((duration() * e.offsetX) / el.clientWidth)
+for (const tab of ['spectrum', 'loss'])
+  $(tab).onclick = () => {
+    showLoss = tab === 'loss'
+    $('graph').title = showLoss
+      ? '横轴为迭代轮次，纵轴为历史最佳损失'
+      : '横轴为频率 (Hz)，纵轴为幅度 (dBFS)'
+    $('key').hidden = showLoss
+    $('delta').hidden = !showLoss
+    $('loss').setAttribute('aria-pressed', showLoss)
+    $('spectrum').setAttribute('aria-pressed', !showLoss)
+    drawChart()
+  }
+function menu(open) {
+  $('formats').hidden = !open
+  $('export').setAttribute('aria-expanded', open)
+}
+$('export').onclick = () => menu($('formats').hidden)
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.exports')) menu(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    menu(false)
+    if (job) stop()
+    return
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.matches('input,select')) return
+  const k = e.key.toLowerCase()
+  if (k === ' ' && !e.target.matches('button')) {
+    e.preventDefault()
+    sound.play(undefined, true)
+  }
+  const control = { a: 'playA', b: 'playB', s: 'switch', l: 'loop' }[k]
+  if (control) $(control).click()
+})
+function wavFile(pcm) {
+  const data = new DataView(new ArrayBuffer(44 + pcm.length * 2))
+  const u32 = (i, v) => data.setUint32(i, v, true)
+  function text(i, s) {
+    for (let j = 0; j < s.length; j++) data.setUint8(i + j, s.charCodeAt(j))
+  }
+  text(0, 'RIFF')
+  u32(4, data.byteLength - 8)
+  text(8, 'WAVEfmt ')
+  u32(16, 16)
+  data.setUint16(20, 1, true)
+  data.setUint16(22, 1, true)
+  u32(24, 24000)
+  u32(28, 48000)
+  data.setUint16(32, 2, true)
+  data.setUint16(34, 16, true)
+  text(36, 'data')
+  u32(40, pcm.length * 2)
+  pcm.forEach((v, i) => data.setInt16(44 + i * 2, Math.round(32767 * v), true))
+  return data
+}
+$('formats').onclick = (e) => {
+  const format = e.target.closest('button')?.dataset.save
+  if (!result || !format || $('export').disabled) return
+  const payload =
+    format === 'sfx'
+      ? result.bytes
+      : format === 'json'
+        ? JSON.stringify(result.patch, null, 2)
+        : wavFile(result.samples)
+  const url = URL.createObjectURL(
+    new Blob([payload], {
+      type: { sfx: 'application/octet-stream', json: 'application/json', wav: 'audio/wav' }[format],
+    }),
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename.replace(/\.[^.]+$/, '') + '-' + budget + '.' + format
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  menu(false)
+}
+let resizeFrame
+const observer = new ResizeObserver(() => {
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame = requestAnimationFrame(() => {
+    draw()
+    edit.draw()
+    selectSample(activeSample)
+  })
+})
+for (const id of ['waveA', 'graph', 'points', 'samples']) observer.observe($(id))

@@ -5,7 +5,10 @@
 //! 避免巨大分配；拒绝非有限（NaN/Inf）样本。
 
 use hound::{SampleFormat, WavReader};
-use std::path::Path;
+use std::{
+    io::{Cursor, Read},
+    path::Path,
+};
 use tinysfx_core::SAMPLE_RATE;
 
 /// 允许的最高源采样率（Hz）。
@@ -15,7 +18,15 @@ const MAX_SOURCE_RATE: u32 = 384_000;
 ///
 /// 时长必须落在 `[0.1, 5]` 秒（含端点），否则返回 `Err`。
 pub fn load_wav(path: &Path) -> Result<Vec<f32>, String> {
-    let mut reader = WavReader::open(path).map_err(|e| format!("无法打开 WAV：{e}"))?;
+    read_samples(WavReader::open(path).map_err(|e| format!("无法打开 WAV：{e}"))?)
+}
+
+/// 浏览器 File 或 fetch 的 WAV 字节与路径导入共用校验、下混及重采样。
+pub fn decode_wav(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    read_samples(WavReader::new(Cursor::new(bytes)).map_err(|e| format!("无法解码 WAV：{e}"))?)
+}
+
+fn read_samples(mut reader: WavReader<impl Read>) -> Result<Vec<f32>, String> {
     let spec = reader.spec();
     if spec.channels == 0 {
         return Err("WAV 声道数为 0".into());
