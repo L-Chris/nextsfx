@@ -47,7 +47,8 @@
         <h2><i data-icon="folder"></i>音效库</h2>
         <input id="file" type="file" hidden accept=".wav,.sfx,.json" />
         <button id="import">
-          <i data-icon="upload"></i><strong>导入文件</strong><span>点击或拖入 WAV / SFX / JSON</span>
+          <i data-icon="upload"></i><strong>导入文件</strong
+          ><span>点击或拖入 WAV / SFX / JSON</span>
         </button>
         <div class="banks">
           <button id="examples" aria-pressed="true">示例 <small>7</small></button>
@@ -118,7 +119,15 @@
       </div>
       <aside class="tools">
         <section class="card fit">
-          <h2><i data-icon="tune"></i>逆向拟合</h2>
+          <h2>
+            <i data-icon="tune"></i>逆向拟合<a
+              id="compare"
+              href="./compare.html"
+              target="_blank"
+              rel="noopener"
+              >版本对比 ↗</a
+            >
+          </h2>
           <div class="label">参数预算</div>
           <div id="budgets">
             <button data-budget="256">256 B</button
@@ -136,7 +145,8 @@
             <i data-icon="spark"></i><span>开始拟合</span>
           </button>
           <div class="row state">
-            <span id="status" role="status">正在加载引擎</span><span id="progress" class="mono"></span>
+            <span id="status" role="status">正在加载引擎</span
+            ><span id="progress" class="mono"></span>
           </div>
           <progress id="bar" max="500" value="0"></progress>
         </section>
@@ -152,15 +162,26 @@
             </button>
           </h2>
           <fieldset id="editor" disabled>
-            <select id="component" aria-label="声音分量">
-              <option>等待合成参数</option>
-            </select>
+            <div class="row layer-picker">
+              <select id="component" aria-label="声音分量">
+                <option>等待合成参数</option>
+              </select>
+              <button
+                type="button"
+                id="modulation"
+                aria-pressed="false"
+                aria-controls="controls"
+                hidden
+              >
+                调制
+              </button>
+            </div>
             <div id="controls"></div>
             <div class="row envelope">
               <select id="curve" aria-label="控制曲线">
                 <option value="amp">振幅包络</option>
                 <option value="freq">频率曲线</option></select
-              ><span id="hint" title="控制点按时间平方分布，拖动可编辑">拖动控制点</span>
+              ><span id="hint" title="控制点按实际时间分布，拖动可编辑">拖动控制点</span>
             </div>
             <canvas id="points" aria-label="拖动编辑包络控制点"></canvas>
             <div class="row point">

@@ -18,13 +18,14 @@ fn in_range(x: f32, lo: f32, hi: f32) -> bool {
 
 /// 一个音效的完整参数描述。
 ///
-/// 所有曲线（`freq` / `amp`）必须恰好有 `budget.limits().2` 个点。
-/// 曲线第 `i` 个点的时间为 `(i/(n-1))^2 * 总时长`（前密后疏），
+/// 曲线长度按层独立。无显式时间网格时，纹理噪声等距采样，其余采用平方时间。
+/// 显式时间网格用 u16 表达相对时间，端点为 0 和 65535。
 /// 采样时按时间线性插值，并整体乘以 `exp(-decay * t)`。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "json", serde(deny_unknown_fields))]
 pub struct Patch {
+    pub transients: Vec<Transient>,
     /// 字节预算档位，决定数量上限、曲线点数与量化精度。
     pub budget: Budget,
     /// 噪声随机种子（确定性合成）。
@@ -42,6 +43,7 @@ pub struct Patch {
 #[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "json", serde(deny_unknown_fields))]
 pub struct Tone {
+    pub times: Vec<u16>,
     /// 瞬时频率曲线（Hz，20..=11900）。
     pub freq: Vec<f32>,
     /// 幅度曲线（0..=1）。
@@ -57,6 +59,8 @@ pub struct Tone {
 #[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "json", serde(deny_unknown_fields))]
 pub struct Noise {
+    pub times: Vec<u16>,
+    pub texture: Option<Texture>,
     /// 带通中心频率（Hz）。`0` 表示白噪声；否则必须在 20..=11900。
     pub center: f32,
     /// 带通带宽（Hz，20..=12000），白噪声时忽略但仍需合法。
@@ -65,6 +69,44 @@ pub struct Noise {
     pub amp: Vec<f32>,
     /// 指数衰减系数（s^-1，0..=100）。
     pub decay: f32,
+}
+
+/// A noise burst with a linear attack followed by an exponential tail.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "json", serde(deny_unknown_fields))]
+pub struct Transient {
+    /// Position as a fraction of the clip.
+    pub start: f32,
+    pub attack_ms: f32,
+    pub release_ms: f32,
+    pub gain: f32,
+    pub center: f32,
+    pub bandwidth: f32,
+}
+
+/// Sinusoidal amplitude modulation and optional steep band edges.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "json", serde(deny_unknown_fields))]
+pub struct Texture {
+    pub sharp: bool,
+    pub rate: f32,
+    pub depth: f32,
+    pub phase: f32,
+}
+
+fn check_times(times: &[u16], n: usize, max: usize) -> Result<(), String> {
+    if !(2..=max).contains(&n)
+        || (!times.is_empty()
+            && (times.len() != n
+                || times[0] != 0
+                || times[n - 1] != 65535
+                || times.windows(2).any(|w| w[1] <= w[0])))
+    {
+        return Err("invalid envelope length or time grid".into());
+    }
+    Ok(())
 }
 
 fn check_curve(curve: &[f32], points: usize, lo: f32, hi: f32, what: &str) -> Result<(), String> {
@@ -84,11 +126,11 @@ fn check_curve(curve: &[f32], points: usize, lo: f32, hi: f32, what: &str) -> Re
 
 /// 严格校验 patch 的全部约束。合法返回 `Ok(())`，否则给出具体原因。
 ///
-/// 校验内容：时长范围、层数上限、曲线点数恰好、所有参数有限且落在
+/// 校验内容：时长范围、层数上限、时间严格递增、所有参数有限且落在
 /// 规定区间（频率 20..=11900 Hz、幅度 0..=1、衰减 0..=100、相位 0..=TAU、
 /// 噪声中心为 0 或 20..=11900、带宽 20..=12000）。
 pub fn validate(patch: &Patch) -> Result<(), String> {
-    let (max_tones, max_noises, points) = patch.budget.limits();
+    let (max_tones, max_noises, _) = patch.budget.limits();
     if patch.samples < MIN_SAMPLES || patch.samples > MAX_SAMPLES {
         return Err(format!(
             "samples {} out of range [{MIN_SAMPLES}, {MAX_SAMPLES}] (0.1..=5 s)",
@@ -107,7 +149,23 @@ pub fn validate(patch: &Patch) -> Result<(), String> {
             patch.noises.len()
         ));
     }
+    if patch.transients.len() > 32 {
+        return Err("too many transients".into());
+    }
+    for hit in &patch.transients {
+        if !in_range(hit.start, 0., 1.)
+            || !in_range(hit.attack_ms, 0., 50.)
+            || !in_range(hit.release_ms, 1., 1000.)
+            || !in_range(hit.gain, 0., 1.)
+            || !(hit.center == 0. || in_range(hit.center, FREQ_MIN, FREQ_MAX))
+            || !in_range(hit.bandwidth, BW_MIN, BW_MAX)
+        {
+            return Err("invalid transient".into());
+        }
+    }
     for (i, tone) in patch.tones.iter().enumerate() {
+        let points = tone.amp.len();
+        check_times(&tone.times, points, 127)?;
         check_curve(
             &tone.freq,
             points,
@@ -124,6 +182,15 @@ pub fn validate(patch: &Patch) -> Result<(), String> {
         }
     }
     for (i, noise) in patch.noises.iter().enumerate() {
+        let points = noise.amp.len();
+        check_times(&noise.times, points, 512)?;
+        if let Some(t) = &noise.texture
+            && (!in_range(t.rate, 0., 100.)
+                || !in_range(t.depth, 0., 1.)
+                || !in_range(t.phase, 0., std::f32::consts::TAU))
+        {
+            return Err("invalid noise modulation".into());
+        }
         let center_ok = noise.center == 0.0 || in_range(noise.center, FREQ_MIN, FREQ_MAX);
         if !center_ok {
             return Err(format!(
@@ -144,6 +211,9 @@ pub fn validate(patch: &Patch) -> Result<(), String> {
                 noise.decay
             ));
         }
+    }
+    if crate::encoded_len(patch) > patch.budget.bytes() {
+        return Err("parameter budget exceeded".into());
     }
     Ok(())
 }
@@ -173,6 +243,7 @@ mod tests {
 
     pub(crate) fn tone(freq: f32, amp: f32, points: usize) -> Tone {
         Tone {
+            times: vec![],
             freq: vec![freq; points],
             amp: vec![amp; points],
             decay: 0.0,
@@ -183,11 +254,14 @@ mod tests {
     pub(crate) fn valid_patch(budget: Budget) -> Patch {
         let (_, _, p) = budget.limits();
         Patch {
+            transients: vec![],
             budget,
             seed: 42,
             samples: 24000,
             tones: vec![tone(440.0, 0.8, p)],
             noises: vec![Noise {
+                texture: None,
+                times: vec![],
                 center: 0.0,
                 bandwidth: 1000.0,
                 amp: vec![0.3; p],

@@ -7,13 +7,13 @@
 use std::cell::Cell;
 
 use crate::SAMPLE_RATE;
-use crate::patch::{Noise, Patch, Tone, validate};
+use crate::patch::{Noise, Patch, Tone, Transient, validate};
 
 const TAU: f64 = std::f64::consts::TAU;
 
 /// 按时间线性插值的曲线求值器。
 ///
-/// 第 i 个点的时间为 `(i/(n-1))^2 * dur`（前密后疏，利于快扫频与起音）。
+/// 时间点优先使用显式网格，否则纹理噪声等距采样，其他层使用平方时间。
 /// 内部缓存当前段索引：渲染时 t 单调递增，只在越过节点时前进，
 /// 每采样 O(1)；非单调访问自动回退重定位，保证任意调用顺序正确。
 struct Curve<'a> {
@@ -23,12 +23,18 @@ struct Curve<'a> {
 }
 
 impl<'a> Curve<'a> {
-    fn new(values: &'a [f32], dur: f64) -> Self {
+    fn new(values: &'a [f32], dur: f64, knots: &[u16], linear: bool) -> Self {
         let n = values.len();
         let times = (0..n)
             .map(|i| {
                 let u = i as f64 / (n - 1) as f64;
-                u * u * dur
+                if !knots.is_empty() {
+                    knots[i] as f64 / 65535. * dur
+                } else if linear {
+                    u * dur
+                } else {
+                    u * u * dur
+                }
             })
             .collect();
         Curve {
@@ -104,8 +110,8 @@ fn noise_state(seed: u32, index: usize) -> u32 {
 }
 
 fn render_tone(tone: &Tone, dur: f64, out: &mut [f32]) {
-    let freq = Curve::new(&tone.freq, dur);
-    let amp = Curve::new(&tone.amp, dur);
+    let freq = Curve::new(&tone.freq, dur, &tone.times, false);
+    let amp = Curve::new(&tone.amp, dur, &tone.times, false);
     let dt = 1.0 / SAMPLE_RATE as f64;
     let mut phase = tone.phase as f64;
     // 指数衰减用 f64 递推乘数：每层一次 exp，逐样本一次乘法。
@@ -129,6 +135,7 @@ fn render_tone(tone: &Tone, dur: f64, out: &mut [f32]) {
 /// Q = center / bandwidth；参数范围内极点恒在单位圆内，稳定。
 struct Bandpass {
     b0: f64,
+    b1: f64,
     b2: f64,
     a1: f64,
     a2: f64,
@@ -146,6 +153,7 @@ impl Bandpass {
         let a0 = 1.0 + alpha;
         Bandpass {
             b0: alpha / a0,
+            b1: 0.,
             b2: -alpha / a0,
             a1: -2.0 * w0.cos() / a0,
             a2: (1.0 - alpha) / a0,
@@ -156,8 +164,29 @@ impl Bandpass {
         }
     }
 
+    // RBJ low/high-pass biquads. Three sections per edge form a sixth-order Butterworth response.
+    fn edge(hz: f64, q: f64, high: bool) -> Self {
+        let w = TAU * hz / SAMPLE_RATE as f64;
+        let alpha = w.sin() / (2. * q);
+        let a0 = 1. + alpha;
+        let sign = if high { -1. } else { 1. };
+        let b0 = (1. - sign * w.cos()) / (2. * a0);
+        Self {
+            b0,
+            b1: 2. * sign * b0,
+            b2: b0,
+            a1: -2. * w.cos() / a0,
+            a2: (1. - alpha) / a0,
+            x1: 0.,
+            x2: 0.,
+            y1: 0.,
+            y2: 0.,
+        }
+    }
     fn process(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2;
+        let y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2
+            - self.a1 * self.y1
+            - self.a2 * self.y2;
         self.x2 = self.x1;
         self.x1 = x;
         self.y2 = self.y1;
@@ -177,6 +206,24 @@ fn render_noise(noise: &Noise, seed: u32, index: usize, dur: f64, out: &mut [f32
             sum_sq += x * x;
             *slot = x as f32;
         }
+    } else if noise.texture.as_ref().is_some_and(|t| t.sharp) {
+        let low = (noise.center - 0.5 * noise.bandwidth).max(10.) as f64;
+        let high = (noise.center + 0.5 * noise.bandwidth).min(11990.) as f64;
+        let mut filters: [Bandpass; 6] = std::array::from_fn(|i| {
+            let q = 0.5 / ((2 * (i % 3) + 1) as f64 * std::f64::consts::PI / 12.).cos();
+            Bandpass::edge(if i < 3 { low } else { high }, q, i < 3)
+        });
+        // Warm the filter so an already sounding noise bed does not start at zero.
+        for k in 0..n + 512 {
+            let mut y = white(&mut state);
+            for filter in &mut filters {
+                y = filter.process(y);
+            }
+            if k >= 512 {
+                src[k - 512] = y as f32;
+                sum_sq += y * y;
+            }
+        }
     } else {
         let mut bp = Bandpass::new(noise.center, noise.bandwidth);
         for slot in src.iter_mut() {
@@ -191,15 +238,56 @@ fn render_noise(noise: &Noise, seed: u32, index: usize, dur: f64, out: &mut [f32
         return;
     }
     let scale = 0.5 / rms;
-    let amp = Curve::new(&noise.amp, dur);
+    let amp = Curve::new(&noise.amp, dur, &noise.times, noise.texture.is_some());
     let dt = 1.0 / SAMPLE_RATE as f64;
     let mut dec = 1.0f64;
     let dec_step = (-(noise.decay as f64) * dt).exp();
+    let (rate, depth, phase) = noise.texture.as_ref().map_or((0., 0., 0.), |t| {
+        (t.rate as f64, t.depth as f64, t.phase as f64)
+    });
+    let (sn, cs) = (rate * dt * TAU).sin_cos();
+    let (mut m, mut c) = phase.sin_cos();
     for (k, slot) in out.iter_mut().enumerate() {
         let t = k as f64 * dt;
         let env = amp.at(t) * dec;
-        *slot += (src[k] as f64 * scale * env) as f32;
+        *slot += (src[k] as f64 * scale * env * (1. + depth * m)) as f32;
+        (m, c) = (m * cs + c * sn, c * cs - m * sn);
         dec *= dec_step;
+    }
+}
+
+/// A short, independently seeded band-limited burst. Gain denotes twice the peak envelope RMS.
+fn render_hit(hit: &Transient, seed: u32, index: usize, out: &mut [f32]) {
+    let start = (hit.start * (out.len() - 1) as f32).round() as usize;
+    let ms = SAMPLE_RATE as f64 / 1000.;
+    let attack = hit.attack_ms as f64 * ms;
+    let tau = hit.release_ms as f64 * ms;
+    let mut state = noise_state(seed, index + 64);
+    let mut bp = Bandpass::new(hit.center.max(20.), hit.bandwidth);
+    let mut sample = || {
+        let x = white(&mut state);
+        if hit.center == 0. { x } else { bp.process(x) }
+    };
+    let mut sum = 0.;
+    for _ in 0..384 {
+        sum += sample().powi(2);
+    }
+    let gain = 0.5 * hit.gain as f64 / (sum / 384.).sqrt().max(1e-10);
+    let decay = (-1. / tau).exp();
+    let mut tail = 1.;
+    for (k, y) in out[start..]
+        .iter_mut()
+        .take((attack + 9. * tau).ceil() as usize)
+        .enumerate()
+    {
+        let env = if (k as f64) < attack {
+            k as f64 / attack
+        } else {
+            let a = tail;
+            tail *= decay;
+            a
+        };
+        *y += (sample() * gain * env) as f32;
     }
 }
 
@@ -220,6 +308,9 @@ pub fn synthesize(patch: &Patch) -> Vec<f32> {
     }
     for (i, noise) in patch.noises.iter().enumerate() {
         render_noise(noise, patch.seed, i, dur, &mut out);
+    }
+    for (i, hit) in patch.transients.iter().enumerate() {
+        render_hit(hit, patch.seed, i, &mut out);
     }
     for x in out.iter_mut() {
         *x = limit(*x);
@@ -264,7 +355,7 @@ mod tests {
     fn curve_quadratic_time_linear_interp() {
         // 4 点曲线 [0,1,2,3]，dur=1：点时间 0, 1/9, 4/9, 1。
         let vals = [0.0f32, 1.0, 2.0, 3.0];
-        let c = Curve::new(&vals, 1.0);
+        let c = Curve::new(&vals, 1.0, &[], false);
         assert_eq!(c.at(0.0), 0.0);
         assert_eq!(c.at(1.0), 3.0);
         assert_eq!(c.at(2.0), 3.0); // 端点外钳位

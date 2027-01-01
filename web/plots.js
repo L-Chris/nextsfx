@@ -28,8 +28,9 @@ export function waveform(el, x, peak) {
   const { ctx: c, w, h } = surface(el)
   if (!w || !h) return
   const y = h / 2 + 7
-  const color = el.id === 'waveA' ? mint : lilac
-  for (let i = 1; i < 20; i++) line(c, (i * w) / 20, 0, (i * w) / 20, h, i % 4 ? '#181e27' : '#242c38')
+  const color = el.id === 'waveA' ? mint : el.id === 'waveC' ? '#ffbb78' : lilac
+  for (let i = 1; i < 20; i++)
+    line(c, (i * w) / 20, 0, (i * w) / 20, h, i % 4 ? '#181e27' : '#242c38')
   line(c, 0, y, w, y, color + '66')
   if (!x) return
   const scale = ((h - 31) * 0.46) / peak,
@@ -86,7 +87,9 @@ export function chart(el, a, b, history, loss) {
   const bands = [20, 50, 100, 200, 500, 1000, 2000, 5000, 12000]
   const xFor = (hz) => x0 + (dx * Math.log(hz / 20)) / Math.log(600)
   const count = Math.max(1, history.length - 1)
-  const labels = loss ? [...new Set([0, 1, 2, 3, 4].map((i) => Math.round((count * i) / 4)))] : bands
+  const labels = loss
+    ? [...new Set([0, 1, 2, 3, 4].map((i) => Math.round((count * i) / 4)))]
+    : bands
   labels.forEach((v, i) => {
     if (dx < 370 && !loss && i % 2) return
     const x = loss ? x0 + (dx * v) / count : xFor(v)
@@ -124,21 +127,21 @@ export function chart(el, a, b, history, loss) {
   }
 }
 
-export function envelope(canvas, values, index, freq) {
+export function envelope(canvas, values, index, freq, timeAt) {
   const { ctx: c, w, h } = surface(canvas)
   if (!values) return
   for (let i = 1; i <= 3; i++) line(c, 0, (i * h) / 4, w, (i * h) / 4)
   for (let i = 1; i < 8; i++) line(c, (i * w) / 8, 0, (i * w) / 8, h)
-  // Evenly spaced handles correspond to the patch's quadratic time grid.
+  // Draw each knot at its actual time, including adaptive grids.
   const points = values.map((v, i) => [
-    6 + ((w - 12) * i) / (values.length - 1),
+    6 + (w - 12) * timeAt(i),
     h - 6 - (h - 12) * (freq ? Math.log(v / 20) / Math.log(595) : v),
   ])
   trace(c, points, lilac, h)
   points.forEach(([x, y], i) => {
     c.fillStyle = i === index ? 'white' : lilac
     c.beginPath()
-    c.arc(x, y, i === index ? 3.7 : 2, 0, 2 * Math.PI)
+    c.arc(x, y, i === index ? 3.7 : Math.min(2, w / values.length / 3), 0, 2 * Math.PI)
     c.fill()
   })
 }

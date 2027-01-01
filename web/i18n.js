@@ -4,6 +4,22 @@ const english = {
   'nextsfx · 音效逆向合成': 'nextsfx · Inverse synthesis',
   音效逆向合成: 'Inverse synthesis',
   语言: 'Language',
+  '版本对比 ↗': 'Compare ↗',
+  'nextsfx · 版本对比': 'nextsfx · Version comparison',
+  版本对比: 'Version comparison',
+  返回编辑器: 'Back to studio',
+  选择音效: 'Select sound',
+  '1 KB 预算 · 500 轮': '1 KB budget · 500 iterations',
+  旧版: 'Previous',
+  新版: 'Current',
+  位置与进度: 'Playback position',
+  停止: 'Stop',
+  '点击切换版本，播放位置和增益保持一致。': 'Switch at the same playback position and gain.',
+  '两版均按旧版指标评分，误差越低越好。大小为各版原始参数文件的字节数。':
+    'Both use the previous scoring method. Lower is better. Sizes are the original patch sizes for each version.',
+  拟合损失变化: 'Change in fit loss',
+  比较样本加载失败: 'Could not load comparison.',
+  样本详情: 'Sample details',
   'GitHub 源码': 'Source on GitHub',
   导出: 'Export',
   合成参数: 'Synth parameters',
@@ -65,7 +81,7 @@ const english = {
   控制曲线: 'Curve',
   振幅包络: 'Amplitude',
   频率曲线: 'Frequency',
-  '控制点按时间平方分布，拖动可编辑': 'Drag to edit. Points follow a quadratic time scale.',
+  '控制点按实际时间分布，拖动可编辑': 'Drag to edit. Points follow the actual time grid.',
   拖动控制点: 'Drag points',
   拖动编辑包络控制点: 'Drag to edit the envelope',
   节点: 'Point',
@@ -73,6 +89,19 @@ const english = {
   正弦波: 'Sine',
   带通噪声: 'Band noise',
   白噪声: 'White noise',
+  调制: 'Modulation',
+  纹理噪声: 'Texture noise',
+  瞬态: 'Transient',
+  位置: 'Start',
+  增益: 'Gain',
+  '起音 ms': 'Atk ms',
+  '释放 ms': 'Rel ms',
+  '调制 Hz': 'Mod Hz',
+  深度: 'Depth',
+  调制相位: 'Mod φ',
+  陡峭带通: 'Steep bandpass',
+  平缓带通: 'Gentle bandpass',
+  '旧版 SFX1 文件需要用原声重新拟合': 'Please refit the original WAV to replace this SFX1 file.',
   滑块: ' slider',
   数值: ' value',
   '频率 Hz': 'Freq Hz',
@@ -106,8 +135,9 @@ const storage = 'nextsfx.language'
 const supported = ['zh', 'en']
 export function detect(languages) {
   return (
-    languages.map((tag) => tag.toLowerCase().split('-')[0]).find((key) => supported.includes(key)) ??
-    'en'
+    languages
+      .map((tag) => tag.toLowerCase().split('-')[0])
+      .find((key) => supported.includes(key)) ?? 'en'
   )
 }
 export let language
@@ -120,7 +150,8 @@ while (walker.nextNode()) {
   const node = walker.currentNode
   const original = node.nodeValue,
     key = original.trim()
-  if (Object.hasOwn(english, key)) shell.push(() => (node.nodeValue = original.replace(key, t(key))))
+  if (Object.hasOwn(english, key))
+    shell.push(() => (node.nodeValue = original.replace(key, t(key))))
 }
 for (const attr of ['title', 'aria-label', 'placeholder']) {
   for (const el of document.querySelectorAll('[' + attr + ']')) {
@@ -132,7 +163,8 @@ for (const attr of ['title', 'aria-label', 'placeholder']) {
 let preference
 function apply() {
   language =
-    preference ?? detect(navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])
+    preference ??
+    detect(navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])
   picker.value = language
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
   shell.forEach((fn) => fn())

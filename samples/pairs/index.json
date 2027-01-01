@@ -1,0 +1,138 @@
+[
+  {
+    "name": "charge",
+    "id": "archmage/charge",
+    "old": 991,
+    "next": 503,
+    "before": 3.257488489151001,
+    "after": 1.6235203742980957
+  },
+  {
+    "name": "current",
+    "id": "archmage/current",
+    "old": 991,
+    "next": 960,
+    "before": 2.66275691986084,
+    "after": 1.9688193798065186
+  },
+  {
+    "name": "beam_hold",
+    "id": "archmage/beam_hold",
+    "old": 991,
+    "next": 960,
+    "before": 3.286555767059326,
+    "after": 1.6313523054122925
+  },
+  {
+    "name": "channel_hold",
+    "id": "archmage/channel_hold",
+    "old": 991,
+    "next": 502,
+    "before": 2.8406505584716797,
+    "after": 1.6395262479782104
+  },
+  {
+    "name": "vortex_hold",
+    "id": "archmage/vortex_hold",
+    "old": 199,
+    "next": 968,
+    "before": 3.6588430404663086,
+    "after": 1.704727292060852
+  },
+  {
+    "name": "halo",
+    "id": "archmage/halo",
+    "old": 991,
+    "next": 930,
+    "before": 2.46842098236084,
+    "after": 1.2780089378356934
+  },
+  {
+    "name": "embers",
+    "id": "archmage/embers",
+    "old": 991,
+    "next": 985,
+    "before": 2.7192630767822266,
+    "after": 2.2341649532318115
+  },
+  {
+    "name": "frost",
+    "id": "archmage/frost",
+    "old": 991,
+    "next": 1015,
+    "before": 2.744292974472046,
+    "after": 1.9736347198486328
+  },
+  {
+    "name": "abyss",
+    "id": "archmage/abyss",
+    "old": 945,
+    "next": 503,
+    "before": 1.6782580614089966,
+    "after": 1.4088845252990723
+  },
+  {
+    "name": "gust",
+    "id": "archmage/gust",
+    "old": 991,
+    "next": 968,
+    "before": 3.0700571537017822,
+    "after": 1.75551438331604
+  },
+  {
+    "name": "metal",
+    "id": "metal",
+    "old": 991,
+    "next": 1008,
+    "before": 1.1913881301879883,
+    "after": 1.2160532474517822
+  },
+  {
+    "name": "glass",
+    "id": "glass",
+    "old": 991,
+    "next": 1008,
+    "before": 1.308504581451416,
+    "after": 1.313368797302246
+  },
+  {
+    "name": "laser",
+    "id": "laser",
+    "old": 694,
+    "next": 708,
+    "before": 1.0435385704040527,
+    "after": 1.0422574281692505
+  },
+  {
+    "name": "magic",
+    "id": "magic",
+    "old": 991,
+    "next": 1008,
+    "before": 1.2538464069366455,
+    "after": 1.2517590522766113
+  },
+  {
+    "name": "button",
+    "id": "button",
+    "old": 397,
+    "next": 408,
+    "before": 0.11672178655862808,
+    "after": 0.11775665730237961
+  },
+  {
+    "name": "explosion",
+    "id": "explosion",
+    "old": 199,
+    "next": 644,
+    "before": 1.7422220706939697,
+    "after": 1.6984777450561523
+  },
+  {
+    "name": "wind",
+    "id": "wind",
+    "old": 199,
+    "next": 956,
+    "before": 1.9869844913482666,
+    "after": 1.8373363018035889
+  }
+]

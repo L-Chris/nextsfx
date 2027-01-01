@@ -30,6 +30,7 @@ fn random_patch(budget: Budget, rng: &mut Rng) -> Patch {
     let (mt, mn, p) = budget.limits();
     let tones = (0..rng.next_u32() as usize % (mt + 1))
         .map(|_| Tone {
+            times: vec![],
             freq: (0..p).map(|_| rng.log_freq()).collect(),
             amp: (0..p).map(|_| rng.unit()).collect(),
             decay: rng.unit() * 100.0,
@@ -38,6 +39,8 @@ fn random_patch(budget: Budget, rng: &mut Rng) -> Patch {
         .collect();
     let noises = (0..rng.next_u32() as usize % (mn + 1))
         .map(|_| Noise {
+            texture: None,
+            times: vec![],
             center: if rng.unit() < 0.2 {
                 0.0
             } else {
@@ -49,6 +52,7 @@ fn random_patch(budget: Budget, rng: &mut Rng) -> Patch {
         })
         .collect();
     Patch {
+        transients: vec![],
         budget,
         seed: rng.next_u32(),
         samples: MIN_SAMPLES + rng.next_u32() % (MAX_SAMPLES - MIN_SAMPLES + 1),
@@ -59,6 +63,7 @@ fn random_patch(budget: Budget, rng: &mut Rng) -> Patch {
 
 fn const_tone(freq: f32, amp: f32, decay: f32, phase: f32, p: usize) -> Tone {
     Tone {
+        times: vec![],
         freq: vec![freq; p],
         amp: vec![amp; p],
         decay,
@@ -68,6 +73,7 @@ fn const_tone(freq: f32, amp: f32, decay: f32, phase: f32, p: usize) -> Tone {
 
 fn tone_patch(budget: Budget, tone: Tone, samples: u32) -> Patch {
     Patch {
+        transients: vec![],
         budget,
         seed: 1,
         samples,
@@ -146,18 +152,20 @@ fn encode_decode_idempotent_random_patches() {
 fn max_capacity_fits_budget() {
     let mut rng = Rng(7);
     let expected = [
-        (Budget::B256, 243usize),
-        (Budget::K1, 991),
-        (Budget::K4, 4079),
+        (Budget::B256, 252usize),
+        (Budget::K1, 1008),
+        (Budget::K4, 4016),
     ];
     for (budget, want) in expected {
         let (mt, mn, p) = budget.limits();
         let patch = Patch {
+            transients: vec![],
             budget,
             seed: 9,
             samples: MAX_SAMPLES,
             tones: (0..mt)
                 .map(|_| Tone {
+                    times: vec![],
                     freq: (0..p).map(|_| rng.log_freq()).collect(),
                     amp: (0..p).map(|_| rng.unit()).collect(),
                     decay: 3.0,
@@ -166,6 +174,8 @@ fn max_capacity_fits_budget() {
                 .collect(),
             noises: (0..mn)
                 .map(|_| Noise {
+                    texture: None,
+                    times: vec![],
                     center: rng.log_freq(),
                     bandwidth: 500.0,
                     amp: (0..p).map(|_| rng.unit()).collect(),
@@ -249,11 +259,11 @@ fn decode_rejects_malformed() {
     assert!(decode(&bad).is_err());
     // 非规范码字：K1 频率 20 bit 存 3 字节，0xFFFFFF 超范围。
     let mut bad = bytes.clone();
-    bad[15..18].copy_from_slice(&[0xFF, 0xFF, 0xFF]);
+    bad[17..20].copy_from_slice(&[0xFF, 0xFF, 0xFF]);
     assert!(decode(&bad).is_err());
     // 非规范码字：K1 幅度 12 bit 存 2 字节，0xFFFF 超范围。
     let mut bad = bytes.clone();
-    let amp_off = 15 + 19 * 3;
+    let amp_off = 17 + 19 * 3;
     bad[amp_off..amp_off + 2].copy_from_slice(&[0xFF, 0xFF]);
     assert!(decode(&bad).is_err());
 }
@@ -308,6 +318,7 @@ fn synthesize_basic_properties() {
 #[test]
 fn silence_patch_is_zero() {
     let p = Patch {
+        transients: vec![],
         budget: Budget::B256,
         seed: 0,
         samples: 2400,
@@ -385,11 +396,14 @@ fn phase_at_onset() {
 fn white_noise_rms_about_half() {
     let p = Budget::K1.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::K1,
         seed: 2024,
         samples: 24000,
         tones: vec![],
         noises: vec![Noise {
+            texture: None,
+            times: vec![],
             center: 0.0,
             bandwidth: 1000.0,
             amp: vec![1.0; p],
@@ -405,11 +419,14 @@ fn white_noise_rms_about_half() {
 fn bandpass_noise_spectral_concentration() {
     let p = Budget::K1.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::K1,
         seed: 7,
         samples: 24000,
         tones: vec![],
         noises: vec![Noise {
+            texture: None,
+            times: vec![],
             center: 1000.0,
             bandwidth: 100.0,
             amp: vec![1.0; p],
@@ -429,11 +446,14 @@ fn bandpass_noise_spectral_concentration() {
 fn noise_seed_changes_output() {
     let p = Budget::B256.limits().2;
     let mut a = Patch {
+        transients: vec![],
         budget: Budget::B256,
         seed: 1,
         samples: 4800,
         tones: vec![],
         noises: vec![Noise {
+            texture: None,
+            times: vec![],
             center: 0.0,
             bandwidth: 1000.0,
             amp: vec![0.5; p],
@@ -464,10 +484,12 @@ fn curve_quadratic_spacing_time_interp() {
     let p = budget.limits().2;
     let amp: Vec<f32> = (0..p).map(|i| i as f32 / (p - 1) as f32).collect();
     let patch = Patch {
+        transients: vec![],
         budget,
         seed: 0,
         samples: 24000,
         tones: vec![Tone {
+            times: vec![],
             freq: vec![440.0; p],
             amp,
             decay: 0.0,
@@ -491,10 +513,12 @@ fn fast_sweep_tracks_curve() {
         .map(|i| 200.0 + 1800.0 * i as f32 / (p - 1) as f32)
         .collect();
     let patch = Patch {
+        transients: vec![],
         budget,
         seed: 0,
         samples: 24000,
         tones: vec![Tone {
+            times: vec![],
             freq,
             amp: vec![0.5; p],
             decay: 0.0,
@@ -514,6 +538,7 @@ fn loud_mix_limited_no_clipping() {
     let budget = Budget::K4;
     let (mt, _, p) = budget.limits();
     let patch = Patch {
+        transients: vec![],
         budget,
         seed: 0,
         samples: 24000,

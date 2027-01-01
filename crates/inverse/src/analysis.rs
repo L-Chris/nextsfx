@@ -298,6 +298,7 @@ fn build_tone(tr: &Track, npts: usize, dur: f32, len: usize) -> Tone {
     }
     let phase = wrap_phase(phase_tc - TAU * integral);
     Tone {
+        times: vec![],
         freq,
         amp,
         decay,
@@ -327,6 +328,8 @@ fn noise_from_timeline(
         })
         .collect();
     Noise {
+        texture: None,
+        times: vec![],
         center,
         bandwidth,
         amp,
@@ -531,6 +534,7 @@ pub fn initial_candidates(samples: &[f32], budget: Budget, cancel: &AtomicBool) 
 
     let noises_masked = estimate_noise(&frame_mags, &selected, max_noises, npts, dur, cancel);
     let tonal = Patch {
+        transients: vec![],
         budget,
         seed: 0,
         samples: count,
@@ -540,6 +544,7 @@ pub fn initial_candidates(samples: &[f32], budget: Budget, cancel: &AtomicBool) 
 
     let noises_full = estimate_noise(&frame_mags, &[], max_noises, npts, dur, cancel);
     let pure = Patch {
+        transients: vec![],
         budget,
         seed: 0,
         samples: count,

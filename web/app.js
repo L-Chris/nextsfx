@@ -4,9 +4,9 @@ import { icon } from './icons.js'
 import { waveform, chart } from './plots.js'
 import { player } from './audio.js'
 import { editor } from './editor.js'
+import { worker, rpcWorker } from './rpc.js'
 
 const $ = (id) => document.getElementById(id)
-const worker = () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' })
 const bytesFor = { B256: 256, K1: 1024, K4: 4096 }
 const fmtSize = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B')
 let original,
@@ -39,27 +39,6 @@ function notice(message) {
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => ($('notice').hidden = true), 5000)
 }
-function rpcWorker() {
-  const w = worker(),
-    pending = new Map()
-  let serial = 0
-  w.onmessage = ({ data }) => {
-    const receiver = pending.get(data.id)
-    pending.delete(data.id)
-    if (data.failure) receiver.reject(data.failure)
-    else receiver.resolve(data)
-  }
-  w.onerror = () => {
-    pending.forEach((p) => p.reject('无法加载音频引擎，请刷新重试'))
-    pending.clear()
-  }
-  return (data) =>
-    new Promise((resolve, reject) => {
-      const id = ++serial
-      pending.set(id, { resolve, reject })
-      w.postMessage({ ...data, id })
-    })
-}
 const render = rpcWorker()
 const duration = () => (original ?? result)?.samples.length / 24000 || 0
 let lastTransport = ''
@@ -76,7 +55,9 @@ const sound = player((side, playing, seconds, loop) => {
       on = side === key && playing
     btn.classList.toggle('playing', on)
     btn.querySelector('i').innerHTML = icon(on ? 'pause' : 'play')
-    btn.querySelector('span').textContent = t((on ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成'))
+    btn.querySelector('span').textContent = t(
+      (on ? '暂停' : '播放') + (key === 'A' ? '原声' : '合成'),
+    )
   }
 }, notice)
 
@@ -87,7 +68,8 @@ function drawChart() {
     : '—'
 }
 function draw() {
-  const peak = Math.max(original?.peak ?? 0, result?.peak ?? 0)
+  // Fixed common scale keeps the reference unchanged throughout a fit.
+  const peak = Math.max(original?.peak ?? 0, 1)
   waveform($('waveA'), original?.samples, peak)
   waveform($('waveB'), result?.samples, peak)
   const ticks = Array.from({ length: 6 }, (_, i) => {
@@ -111,7 +93,10 @@ function update() {
   $('fit').querySelector('i').innerHTML = icon(job ? 'stop' : 'spark')
   $('rounds').disabled = !!job || !original
   $('reset').disabled = !saved || !!job
-  $('editor').disabled = !!job || !result || !(result.patch.tones.length + result.patch.noises.length)
+  $('editor').disabled =
+    !!job ||
+    !result ||
+    !(result.patch.tones.length + result.patch.noises.length + result.patch.transients.length)
   $('original').textContent = $('sourceSize').textContent = original ? fmtSize(original.size) : '—'
   $('packed').textContent = $('patchSize').textContent = result ? result.bytes.length + ' B' : '—'
   $('ratio').textContent =
@@ -133,7 +118,6 @@ function status(label, step = 0, total = 0) {
 }
 function accept(data, resetEditor) {
   result = data
-  result.peak ??= peakOf(data.samples)
   sound.set('B', data.samples)
   if (resetEditor) edit.load(data.patch)
   update()
@@ -232,6 +216,7 @@ function load(data, name, label, sample) {
   title = label
   filename = name
   activeSample = sample
+  $('compare').href = './compare.html' + (sample ? '#' + sample : '')
   selectSample(sample)
   original = data.patch ? null : data
   result = saved = null
@@ -260,6 +245,8 @@ async function openFile(file) {
     if (typeof max !== 'number') throw Error('请选择 WAV、.sfx 或 JSON 文件')
     if (file.size > max) throw Error('文件过大，请检查时长或参数预算')
     const bytes = new Uint8Array(await file.arrayBuffer())
+    if (ext === 'sfx' && String.fromCharCode(...bytes.slice(0, 4)) === 'SFX1')
+      throw Error('旧版 SFX1 文件需要用原声重新拟合')
     const data =
       ext === 'wav'
         ? await readWav(bytes)

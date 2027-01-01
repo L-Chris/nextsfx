@@ -11,10 +11,16 @@ export function editor(change) {
     curve = $('curve'),
     list = $('component')
   const values = () => layer?.[curve.value]
+  const hit = () => layer?.start !== undefined
+  function timeAt(i) {
+    const u = i / (values().length - 1)
+    return layer.times.length ? layer.times[i] / 65535 : layer.texture ? u : u * u
+  }
   function draw() {
-    envelope(points, values(), index, curve.value === 'freq')
+    envelope(points, values(), index, curve.value === 'freq', timeAt)
   }
   function syncNode() {
+    if (!values()) return
     const freq = curve.value === 'freq'
     $('node').max = values().length
     $('node').value = index + 1
@@ -23,7 +29,7 @@ export function editor(change) {
     field.max = freq ? 11900 : 1
     field.step = freq ? 0.1 : 0.001
     field.value = values()[index].toFixed(freq ? 1 : 3)
-    $('hint').textContent = (100 * (index / (values().length - 1)) ** 2).toFixed(1) + t('% 时间点')
+    $('hint').textContent = (100 * timeAt(index)).toFixed(1) + t('% 时间点')
     draw()
   }
   function commit() {
@@ -31,13 +37,12 @@ export function editor(change) {
     syncNode()
     change(patch)
   }
-  function control(name, key, min, max, step) {
+  function control(name, key, min, max, step, target = layer) {
     const row = document.createElement('div')
     row.className = 'control'
     row.innerHTML = '<span></span><input type="range"><input type="number">'
     row.firstChild.textContent = t(name)
     const [slide, field] = row.querySelectorAll('input')
-    const target = key === 'seed' ? patch : layer
     for (const input of [slide, field]) {
       input.setAttribute('aria-label', t(name) + t(input === slide ? '滑块' : '数值'))
       Object.assign(input, { min, max, step })
@@ -53,11 +58,18 @@ export function editor(change) {
         if (key === 'seed') next = Math.round(next)
         if (key === 'center' && next < 20) next = next < 10 ? 0 : 20
         target[key] = next
-        if (key === 'center')
+        if (key === 'center' && !hit())
           list.selectedOptions[0].textContent =
-            t(next ? '带通噪声' : '白噪声') +
+            t(layer.texture ? '纹理噪声' : next ? '带通噪声' : '白噪声') +
             ' ' +
             String(list.selectedIndex - patch.tones.length + 1).padStart(2, '0')
+        if (key === 'start') {
+          list.selectedOptions[0].textContent =
+            list.selectedOptions[0].textContent.split(' · ')[0] +
+            ' · ' +
+            ((next * patch.samples) / 24000).toFixed(3) +
+            ' s'
+        }
         change(patch)
       }
       read()
@@ -66,10 +78,26 @@ export function editor(change) {
     read()
     $('controls').append(row)
   }
+  // Keep the four modulation controls reachable without resizing the panel.
+  const modulation = $('modulation')
+  function showModulation(on) {
+    modulation.setAttribute('aria-pressed', on)
+    Array.from($('controls').children).forEach((control, i) => {
+      control.hidden = i >= 4 !== on
+    })
+  }
+  modulation.onclick = () => showModulation(modulation.getAttribute('aria-pressed') !== 'true')
+
   function select() {
     syncPitch = null
     const j = list.selectedIndex
-    layer = patch?.tones[j] ?? patch?.noises[j - patch.tones.length]
+    layer =
+      patch?.tones[j] ??
+      patch?.noises[j - patch.tones.length] ??
+      patch?.transients[j - patch.tones.length - patch.noises.length]
+    modulation.hidden = !layer?.texture
+    $('editor').classList.toggle('burst', hit())
+    $('controls').scrollTop = 0
     $('controls').replaceChildren()
     if (!layer) {
       $('hint').textContent = t('拖动控制点')
@@ -80,6 +108,17 @@ export function editor(change) {
     index = 0
     curve.value = 'amp'
     curve.options[1].disabled = !layer.freq
+    if (hit()) {
+      control('位置', 'start', 0, 1, 0.0001)
+      control('增益', 'gain', 0, 1, 0.001)
+      control('起音 ms', 'attack_ms', 0, 50, 0.1)
+      control('释放 ms', 'release_ms', 1, 1000, 0.1)
+      control('中心 Hz', 'center', 0, 11900, 1)
+      control('带宽 Hz', 'bandwidth', 20, 12000, 1)
+      control('种子', 'seed', 0, 4294967295, 1, patch)
+      draw()
+      return
+    }
     if (layer.freq) {
       // Use a common multiplier to move the complete pitch contour.
       const base = layer.freq[0]
@@ -110,16 +149,40 @@ export function editor(change) {
     } else {
       control('中心 Hz', 'center', 0, 11900, 1)
       control('带宽 Hz', 'bandwidth', 20, 12000, 1)
-      control('种子', 'seed', 0, 4294967295, 1)
+      control('种子', 'seed', 0, 4294967295, 1, patch)
     }
     control('衰减', 'decay', 0, 100, 0.01)
+    if (layer.texture) {
+      const tex = layer.texture
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 'texture-mode'
+      const label = () => {
+        toggle.textContent = t(tex.sharp ? '陡峭带通' : '平缓带通')
+        toggle.setAttribute('aria-pressed', tex.sharp)
+      }
+      label()
+      toggle.onclick = () => {
+        tex.sharp = !tex.sharp
+        label()
+        change(patch)
+      }
+      control('调制 Hz', 'rate', 0, 100, 0.01, tex)
+      control('深度', 'depth', 0, 1, 0.001, tex)
+      control('调制相位', 'phase', 0, 6.283, 0.001, tex)
+      $('controls').append(toggle)
+      showModulation(false)
+    }
     syncNode()
   }
   function move(e) {
-    if ($('editor').disabled || !layer) return
+    if ($('editor').disabled || !layer || hit()) return
     const box = points.getBoundingClientRect()
     const fraction = (p, d) => Math.max(0, Math.min(1, (p - 6) / (d - 12)))
-    index = Math.round(fraction(e.clientX - box.left, box.width) * (values().length - 1))
+    const x = fraction(e.clientX - box.left, box.width)
+    index = 0
+    for (let i = 1; i < values().length; i++)
+      if (Math.abs(timeAt(i) - x) < Math.abs(timeAt(index) - x)) index = i
     const y = fraction(box.bottom - e.clientY, box.height)
     values()[index] = curve.value === 'amp' ? y : 20 * 595 ** y
     commit()
@@ -146,6 +209,7 @@ export function editor(change) {
   return {
     draw,
     translate() {
+      const mod = modulation.getAttribute('aria-pressed') === 'true'
       const selected = list.selectedIndex,
         mode = curve.value,
         point = index
@@ -153,6 +217,7 @@ export function editor(change) {
       if (!layer) return
       list.selectedIndex = selected
       select()
+      if (layer?.texture) showModulation(mod)
       curve.value = mode
       index = point
       syncNode()
@@ -168,7 +233,23 @@ export function editor(change) {
         ),
       )
       patch?.noises.forEach((n, i) =>
-        list.add(new Option(`${t(n.center ? '带通噪声' : '白噪声')} ${String(i + 1).padStart(2, '0')}`)),
+        list.add(
+          new Option(
+            `${t(n.texture ? '纹理噪声' : n.center ? '带通噪声' : '白噪声')} ${String(i + 1).padStart(2, '0')}`,
+          ),
+        ),
+      )
+      patch?.transients.forEach((h, i) =>
+        list.add(
+          new Option(
+            t('瞬态') +
+              ' ' +
+              String(i + 1).padStart(2, '0') +
+              ' · ' +
+              ((h.start * patch.samples) / 24000).toFixed(3) +
+              ' s',
+          ),
+        ),
       )
       $('editor').disabled = !list.length
       if (!list.length) list.add(new Option(t(data ? '无声音分量' : '等待合成参数')))

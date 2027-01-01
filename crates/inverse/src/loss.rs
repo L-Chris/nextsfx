@@ -1,4 +1,4 @@
-//! 统一感知损失：多分辨率 STFT（线性 + 对数幅度）+ 包络 + 频带能量 + 瞬态 flux。
+//! 统一感知损失：多分辨率 STFT（线性 + 对数幅度）+ 包络 + 频带能量 + 瞬态 flux + 分频带调制。
 //!
 //! 参考特征与 FFT 计划在 [`LossContext`] 中只计算一次；候选评估复用引擎与 scratch，
 //! 避免每轮重复规划 / 重复计算参考。全流程确定性。
@@ -27,6 +27,8 @@ pub struct LossWeights {
     pub bands: f32,
     /// 瞬态 flux 项权重。
     pub transient: f32,
+    /// Changes in compressed, perceptually spaced band energy over 11 and 43 ms.
+    pub modulation: f32,
 }
 
 impl Default for LossWeights {
@@ -36,6 +38,7 @@ impl Default for LossWeights {
             envelope: 1.0,
             bands: 0.75,
             transient: 0.5,
+            modulation: 0.22,
         }
     }
 }
@@ -172,6 +175,10 @@ impl LossContext {
         let len = self.ref_len.max(candidate.len());
         let w = self.weights;
         let mut total = 0.0f32;
+        // For a log band ratio r = candidate - reference, r(t)-r(t-lag)
+        // compares the envelope changes without penalizing constant gain twice.
+        let mut previous = [[0f32; NBANDS]; 9];
+        let mut modulation = 0f64;
 
         for r in 0..3 {
             let bins = self.engines[r].bins;
@@ -219,13 +226,23 @@ impl LossContext {
                     }
                 }
                 if r == 1 {
-                    for b in 0..NBANDS {
+                    for (b, energy) in self.band_acc.iter().enumerate() {
                         let lb = if has_ref {
                             self.ref_bands_log[i * NBANDS + b]
                         } else {
                             BAND_EPS.ln()
                         };
-                        band_log += ((self.band_acc[b] + BAND_EPS).ln() - lb).abs() as f64;
+                        let lc = (energy + BAND_EPS).ln();
+                        band_log += (lc - lb).abs() as f64;
+                        // Soft audibility floor for modulation prevents fitting the noise floor.
+                        let ratio = lc.max(-12.) - lb.max(-12.);
+                        for lag in [2, 8] {
+                            if i >= lag {
+                                modulation +=
+                                    (ratio - previous[(i - lag) % 9][b]).abs().min(5.) as f64;
+                            }
+                        }
+                        previous[i % 9][b] = ratio;
                     }
                 }
                 if r == 2 {
@@ -239,6 +256,7 @@ impl LossContext {
             let term = (4.0 * lin / n + 0.25 * log / n + 0.50 * sc) as f32;
             total += w.stft[r] * term;
             if r == 1 {
+                total += w.modulation * (modulation / (2 * frames * NBANDS) as f64) as f32;
                 total += w.bands * (0.25 * band_log / (frames * NBANDS) as f64) as f32;
             }
             if r == 2 {
@@ -361,6 +379,7 @@ mod tests {
             envelope: 0.0,
             bands: 0.0,
             transient: 1.0,
+            modulation: 0.,
         };
         let b = loss_with_weights(&x, &y, &w);
         assert!((a - b).abs() > 1e-3);
@@ -376,6 +395,7 @@ mod tests {
             envelope: 0.0,
             bands: 0.0,
             transient: 0.0,
+            modulation: 0.,
         };
         let ln = loss_with_weights(&x, &near, &w);
         let lf = loss_with_weights(&x, &far, &w);

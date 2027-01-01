@@ -1,4 +1,4 @@
-//! Thin Web Worker bindings. Only the compact SFX1 patch crosses the optimizer boundary.
+//! Thin Web Worker bindings. Only the compact SFX2 patch crosses the optimizer boundary.
 use std::sync::atomic::AtomicBool;
 use tinysfx_core::{Budget, decode, encode, from_json, synthesize, to_json};
 use tinysfx_inverse::{decode_wav, fit, loss, spectrum};

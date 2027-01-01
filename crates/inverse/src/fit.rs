@@ -1,6 +1,6 @@
 //! 拟合求解：初解 → 相位/种子探测 → encode/decode 量化 → **逐轮单坐标/组候选**优化。
 //!
-//! 迭代模型（关键性能约定）：**1 轮 = 1 个坐标尝试两个方向，或 1 个组候选**，
+//! 每轮对每个仍在竞争的方案尝试一个坐标的两个方向或一个组候选，
 //! 而非全参数扫描。坐标按影响力分层交错遍历（先各层全局参数，再按时间节点交错各层曲线点），
 //! 使有限轮数优先命中高影响参数。每轮一次进度回调。
 //!
@@ -31,6 +31,15 @@ enum Coord {
     NoiseBw(usize),
     NoiseAmp(usize, usize),
     NoiseDecay(usize),
+    ModRate(usize),
+    ModDepth(usize),
+    ModPhase(usize),
+    HitStart(usize),
+    HitAttack(usize),
+    HitTail(usize),
+    HitGain(usize),
+    HitCenter(usize),
+    HitBw(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +62,42 @@ fn quantize(p: &Patch) -> Result<Patch, String> {
 
 fn apply_coord(p: &mut Patch, c: Coord, d: f32) {
     match c {
+        Coord::ModRate(i) => {
+            let m = p.noises[i].texture.as_mut().unwrap();
+            m.rate = (m.rate + d).clamp(0., 100.);
+        }
+        Coord::ModDepth(i) => {
+            let m = p.noises[i].texture.as_mut().unwrap();
+            m.depth = (m.depth + d).clamp(0., 1.);
+        }
+        Coord::ModPhase(i) => {
+            let m = p.noises[i].texture.as_mut().unwrap();
+            m.phase = wrap_phase(m.phase + d);
+        }
+        Coord::HitStart(i) => {
+            let t = &mut p.transients[i];
+            t.start = (t.start + d).clamp(0., 1.);
+        }
+        Coord::HitGain(i) => {
+            let t = &mut p.transients[i];
+            t.gain = (t.gain + d).clamp(0., 1.);
+        }
+        Coord::HitAttack(i) => {
+            let t = &mut p.transients[i];
+            t.attack_ms = (t.attack_ms + d).clamp(0., 50.);
+        }
+        Coord::HitTail(i) => {
+            let t = &mut p.transients[i];
+            t.release_ms = (t.release_ms + d).clamp(1., 1000.);
+        }
+        Coord::HitCenter(i) => {
+            let t = &mut p.transients[i];
+            t.center = (t.center + d).clamp(20., 11900.);
+        }
+        Coord::HitBw(i) => {
+            let t = &mut p.transients[i];
+            t.bandwidth = (t.bandwidth + d).clamp(20., 12000.);
+        }
         Coord::ToneFreq(t, i) => p.tones[t].freq[i] = (p.tones[t].freq[i] + d).clamp(20.0, 11900.0),
         Coord::ToneAmp(t, i) => p.tones[t].amp[i] = (p.tones[t].amp[i] + d).clamp(0.0, 1.0),
         Coord::ToneDecay(t) => p.tones[t].decay = (p.tones[t].decay + d).clamp(0.0, 100.0),
@@ -92,8 +137,21 @@ fn apply_group(p: &mut Patch, g: Group) {
 
 fn base_step(p: &Patch, c: Coord) -> f32 {
     match c {
+        Coord::ModRate(_) => 6000. / p.samples as f32,
+        Coord::ModDepth(_) => 0.08,
+        Coord::ModPhase(_) => 0.4,
+        Coord::HitStart(_) => 24. / p.samples as f32,
+        Coord::HitGain(i) => (p.transients[i].gain * 0.2).max(0.005),
+        Coord::HitAttack(_) => 1.,
+        Coord::HitTail(i) => p.transients[i].release_ms * 0.25,
+        Coord::HitCenter(i) => p.transients[i].center * 0.1,
+        Coord::HitBw(i) => p.transients[i].bandwidth * 0.2,
         Coord::ToneFreq(t, i) => (p.tones[t].freq[i] * 0.01).max(2.0),
-        Coord::ToneAmp(_, _) | Coord::NoiseAmp(_, _) => 0.08,
+        Coord::ToneAmp(_, _) => 0.08,
+        Coord::NoiseAmp(n, i) if p.noises[n].texture.is_some() => {
+            (p.noises[n].amp[i] * 0.18).max(0.002)
+        }
+        Coord::NoiseAmp(_, _) => 0.08,
         Coord::ToneDecay(t) => (p.tones[t].decay * 0.2 + 0.5).max(1.0),
         Coord::TonePhase(_) => std::f32::consts::FRAC_PI_4 / 2.0,
         Coord::NoiseCenter(n) => (p.noises[n].center * 0.05).max(5.0),
@@ -104,7 +162,13 @@ fn base_step(p: &Patch, c: Coord) -> f32 {
 
 /// 影响力分层交错遍历顺序。
 fn build_order(p: &Patch) -> Vec<Coord> {
-    let (_, _, npts) = p.budget.limits();
+    let npts = p
+        .tones
+        .iter()
+        .map(|t| t.amp.len())
+        .chain(p.noises.iter().map(|n| n.amp.len()))
+        .max()
+        .unwrap_or(0);
     let mut v = Vec::new();
     // 第一层：各层全局参数（衰减/相位/中心/带宽），跨层交错。
     for t in 0..p.tones.len() {
@@ -113,27 +177,131 @@ fn build_order(p: &Patch) -> Vec<Coord> {
     }
     for (n, noise) in p.noises.iter().enumerate() {
         v.push(Coord::NoiseDecay(n));
+        if noise.texture.as_ref().is_some_and(|m| m.depth > 0.) {
+            v.extend([Coord::ModRate(n), Coord::ModDepth(n), Coord::ModPhase(n)]);
+        }
         if noise.center != 0.0 {
             v.push(Coord::NoiseCenter(n));
             v.push(Coord::NoiseBw(n));
         }
     }
-    // 第二层：按时间节点交错各层曲线点（早期节点 = 起音，影响大）。
-    for i in 0..npts {
-        for t in 0..p.tones.len() {
-            v.push(Coord::ToneFreq(t, i));
-            v.push(Coord::ToneAmp(t, i));
+    for i in 0..p.transients.len() {
+        v.extend([
+            Coord::HitGain(i),
+            Coord::HitStart(i),
+            Coord::HitAttack(i),
+            Coord::HitTail(i),
+            Coord::HitCenter(i),
+            Coord::HitBw(i),
+        ]);
+    }
+    // Visit both ends before refining the middle of long envelopes.
+    for k in 0..npts {
+        for (t, layer) in p.tones.iter().enumerate() {
+            if k < layer.amp.len() {
+                v.extend([Coord::ToneFreq(t, k), Coord::ToneAmp(t, k)]);
+            }
         }
-        for n in 0..p.noises.len() {
-            v.push(Coord::NoiseAmp(n, i));
+        for (n, layer) in p.noises.iter().enumerate() {
+            if k < layer.amp.len() {
+                let i = if k % 2 == 0 {
+                    k / 2
+                } else {
+                    layer.amp.len() - 1 - k / 2
+                };
+                v.push(Coord::NoiseAmp(n, i));
+            }
         }
     }
     v
 }
 
+/// Independent coordinate state for each topology. During a race each active model
+/// gets one move per round. Only the best snapshot is published.
+struct Search {
+    patch: Patch,
+    loss: f32,
+    order: Vec<Coord>,
+    base: Vec<f32>,
+    step: Vec<f32>,
+    schedule: Vec<Move>,
+    cursor: usize,
+}
+impl Search {
+    fn new(best_patch: Patch, loss: f32) -> Self {
+        let order = build_order(&best_patch);
+        let base: Vec<f32> = order.iter().map(|&c| base_step(&best_patch, c)).collect();
+        let step = base.clone();
+
+        // 调度：先结构组候选（去多余噪声 / 整体缩放），再交错坐标。
+        let groups = [
+            Group::MuteNoise,
+            Group::NoiseScale(0.5),
+            Group::NoiseScale(0.25),
+            Group::ToneScale(1.5),
+            Group::ToneScale(2.0),
+            Group::ToneScale(0.75),
+        ];
+        let mut schedule: Vec<Move> = groups.iter().map(|&g| Move::Group(g)).collect();
+        schedule.extend((0..order.len()).map(Move::Coord));
+
+        Self {
+            patch: best_patch,
+            loss,
+            order,
+            base,
+            step,
+            schedule,
+            cursor: 0,
+        }
+    }
+    fn advance(&mut self, eval: &mut impl FnMut(&Patch) -> f32, cancel: &AtomicBool) {
+        let mv = self.schedule[self.cursor % self.schedule.len()];
+        self.cursor += 1;
+        match mv {
+            Move::Group(g) => {
+                if cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                let mut cand = self.patch.clone();
+                apply_group(&mut cand, g);
+                if let Ok(q) = quantize(&cand) {
+                    let l = eval(&q);
+                    if l < self.loss - 1e-7 {
+                        self.loss = l;
+                        self.patch = q;
+                    }
+                }
+            }
+            Move::Coord(ci) => {
+                let c = self.order[ci];
+                for &dir in &[1.0f32, -1.0] {
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let mut cand = self.patch.clone();
+                    apply_coord(&mut cand, c, dir * self.step[ci]);
+                    let q = match quantize(&cand) {
+                        Ok(q) => q,
+                        Err(_) => continue,
+                    };
+                    let l = eval(&q);
+                    if l < self.loss - 1e-7 {
+                        self.loss = l;
+                        self.patch = q;
+                        self.step[ci] = (self.step[ci] * 1.3).min(self.base[ci] * 4.0);
+                    } else {
+                        self.step[ci] = (self.step[ci] * 0.5).max(self.base[ci] / 64.0);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// 拟合参考音频到给定预算的 patch。
 ///
-/// `iterations` 为优化轮数（每轮一个坐标双向尝试或一个组候选；0 表示仅返回量化初解）。
+/// `iterations` 为优化轮数（每轮每个在选模型一次坐标或组搜索；0 表示仅返回量化初解）。
 pub fn fit(
     samples: &[f32],
     budget: Budget,
@@ -155,6 +323,7 @@ pub fn fit(
     // 候选竞争：音调+屏蔽噪声 vs 纯噪声(全谱)。各做相位约定 / 种子探测，按 loss 取最优。
     let inits = initial_candidates(samples, budget, cancel);
     let mut best_patch = inits[0].clone();
+    let tracked = best_patch.clone();
     let mut best_loss = f32::INFINITY;
     let offsets = [
         0.0,
@@ -207,6 +376,24 @@ pub fn fit(
 
     let mut best_patch = quantize(&best_patch)?;
     let mut best_loss = eval(&best_patch);
+    let conventional = best_patch.clone();
+    let conventional_loss = best_loss;
+    if !cancel.load(Ordering::Relaxed) {
+        for candidate in crate::texture::candidates(samples, budget, &tracked, cancel) {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let l = eval(&candidate);
+            if l < best_loss
+                || (l == best_loss
+                    && tinysfx_core::encoded_len(&candidate)
+                        < tinysfx_core::encoded_len(&best_patch))
+            {
+                best_patch = candidate;
+                best_loss = l;
+            }
+        }
+    }
     let mut best = Progress {
         iteration: 0,
         loss: best_loss,
@@ -217,71 +404,33 @@ pub fn fit(
         return Ok(best);
     }
 
-    let order = build_order(&best_patch);
-    let base: Vec<f32> = order.iter().map(|&c| base_step(&best_patch, c)).collect();
-    let mut step = base.clone();
-
-    // 调度：先结构组候选（去多余噪声 / 整体缩放），再交错坐标。
-    let groups = [
-        Group::MuteNoise,
-        Group::NoiseScale(0.5),
-        Group::NoiseScale(0.25),
-        Group::ToneScale(1.5),
-        Group::ToneScale(2.0),
-        Group::ToneScale(0.75),
-    ];
-    let mut schedule: Vec<Move> = groups.iter().map(|&g| Move::Group(g)).collect();
-    schedule.extend((0..order.len()).map(Move::Coord));
-
+    let mut winner = Search::new(best_patch, best_loss);
+    let mut challenger = if winner.patch != conventional && conventional_loss < 1.5 * best_loss {
+        Some(Search::new(conventional, conventional_loss))
+    } else {
+        None
+    };
+    // Preserve the same search prefix for 200, 500 and 1000 round runs.
+    let warmup = 200;
     for it in 1..=iterations {
-        let mv = schedule[(it - 1) % schedule.len()];
-        match mv {
-            Move::Group(g) => {
-                if cancel.load(Ordering::Relaxed) {
-                    return Ok(best);
-                }
-                let mut cand = best_patch.clone();
-                apply_group(&mut cand, g);
-                if let Ok(q) = quantize(&cand) {
-                    let l = eval(&q);
-                    if l < best_loss - 1e-7 {
-                        best_loss = l;
-                        best_patch = q;
-                    }
-                }
-            }
-            Move::Coord(ci) => {
-                let c = order[ci];
-                for &dir in &[1.0f32, -1.0] {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Ok(best);
-                    }
-                    let mut cand = best_patch.clone();
-                    apply_coord(&mut cand, c, dir * step[ci]);
-                    let q = match quantize(&cand) {
-                        Ok(q) => q,
-                        Err(_) => continue,
-                    };
-                    let l = eval(&q);
-                    if l < best_loss - 1e-7 {
-                        best_loss = l;
-                        best_patch = q;
-                        step[ci] = (step[ci] * 1.3).min(base[ci] * 4.0);
-                    } else {
-                        step[ci] = (step[ci] * 0.5).max(base[ci] / 64.0);
-                    }
-                }
-            }
-        }
-        best = Progress {
-            iteration: it,
-            loss: best_loss,
-            patch: best_patch.clone(),
-        };
-        progress(&best);
         if cancel.load(Ordering::Relaxed) {
             return Ok(best);
         }
+        winner.advance(&mut eval, cancel);
+        if let Some(other) = challenger.as_mut()
+            && it <= warmup
+        {
+            other.advance(&mut eval, cancel);
+            if other.loss < winner.loss {
+                std::mem::swap(other, &mut winner);
+            }
+        }
+        best.iteration = it;
+        if winner.loss < best.loss {
+            best.loss = winner.loss;
+            best.patch = winner.patch.clone();
+        }
+        progress(&best);
     }
     Ok(best)
 }
@@ -295,10 +444,12 @@ mod tests {
     fn beep_patch(budget: Budget, freq: f32, decay: f32, samples: u32) -> Patch {
         let (_, _, p) = budget.limits();
         Patch {
+            transients: vec![],
             budget,
             seed: 42,
             samples,
             tones: vec![Tone {
+                times: vec![],
                 freq: vec![freq; p],
                 amp: vec![0.7; p],
                 decay,
@@ -412,11 +563,14 @@ mod tests {
     fn noise_sound_fits() {
         let (_, _, p) = Budget::K1.limits();
         let patch = Patch {
+            transients: vec![],
             budget: Budget::K1,
             seed: 7,
             samples: 9600,
             tones: vec![],
             noises: vec![Noise {
+                texture: None,
+                times: vec![],
                 center: 1800.0,
                 bandwidth: 1200.0,
                 amp: vec![0.6; p],

@@ -1,17 +1,19 @@
-//! 紧凑小端 `.sfx` 二进制格式（v1，magic `SFX1`）。
+//! 紧凑小端 `.sfx` 二进制格式（v2，magic `SFX2`）。
 //!
 //! 布局与量化规则详见 crate 根目录 `FORMAT.md`。要点：
 //! - 变长编码，总长严守 `budget.bytes()` 上限，无填充、无 PCM。
-//! - 频率/中心/带宽按对数量化（音准友好），幅度/衰减/相位线性量化。
+//! - 频率/中心/带宽按对数量化（音准友好），纹理幅度采用平方根量化，其余幅度/衰减/相位线性量化。
 //! - 所有量化中间计算用 f64，保证 24 bit 频率 decode→encode 幂等。
 //! - 解码要求长度精确等于规范长度、码字不超范围，拒绝一切非规范输入。
 
 use crate::budget::Budget;
-use crate::patch::{BW_MAX, BW_MIN, DECAY_MAX, FREQ_MAX, FREQ_MIN, Noise, Patch, Tone, validate};
+use crate::patch::{
+    BW_MAX, BW_MIN, DECAY_MAX, FREQ_MAX, FREQ_MIN, Noise, Patch, Texture, Tone, Transient, validate,
+};
 use crate::{MAX_SAMPLES, MIN_SAMPLES};
 
-const MAGIC: &[u8; 4] = b"SFX1";
-const HEADER_LEN: usize = 15;
+const MAGIC: &[u8; 4] = b"SFX2";
+const HEADER_LEN: usize = 16;
 
 fn max_code(bits: u32) -> u32 {
     (1u32 << bits) - 1
@@ -99,13 +101,49 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// 满配时的规范文件长度（也是解码要求的精确长度）。
-fn expected_len(budget: Budget, tones: usize, noises: usize) -> usize {
-    let (_, _, p) = budget.limits();
-    let (fb, ab) = (budget.freq_bytes(), budget.amp_bytes());
-    let tone_len = p * fb + p * ab + 2 * ab;
-    let noise_len = 2 * fb + ab + p * ab;
-    HEADER_LEN + tones * tone_len + noises * noise_len
+/// Exact size of a valid patch including the header. Used by the allocator.
+pub fn encoded_len(p: &Patch) -> usize {
+    let (fb, ab) = (p.budget.freq_bytes(), p.budget.amp_bytes());
+    let knots = |times: &[u16]| times.len().saturating_sub(2) * 2;
+    HEADER_LEN
+        + p.transients.len() * 11
+        + p.tones
+            .iter()
+            .map(|t| 1 + 2 * ab + t.amp.len() * (fb + ab) + knots(&t.times))
+            .sum::<usize>()
+        + p.noises
+            .iter()
+            .map(|n| {
+                2 + 2 * fb
+                    + ab
+                    + knots(&n.times)
+                    + if n.texture.is_some() {
+                        4 + n.amp.len()
+                    } else {
+                        n.amp.len() * ab
+                    }
+            })
+            .sum::<usize>()
+}
+
+fn write_times(buf: &mut Vec<u8>, times: &[u16]) {
+    if !times.is_empty() {
+        for v in &times[1..times.len() - 1] {
+            buf.extend(v.to_le_bytes());
+        }
+    }
+}
+
+fn read_times(r: &mut Reader<'_>, n: usize, grid: bool) -> Result<Vec<u16>, String> {
+    if !grid {
+        return Ok(Vec::new());
+    }
+    let mut times = vec![0];
+    for _ in 1..n - 1 {
+        times.push(r.uint(2)? as u16)
+    }
+    times.push(u16::MAX);
+    Ok(times)
 }
 
 /// 将 patch 编码为紧凑小端 `.sfx` 字节串。
@@ -118,7 +156,7 @@ pub fn encode(patch: &Patch) -> Result<Vec<u8>, String> {
     let (fb, ab) = (b.freq_bytes(), b.amp_bytes());
     let (fbits, abits) = (b.freq_bits(), b.amp_bits());
 
-    let mut buf = Vec::with_capacity(expected_len(b, patch.tones.len(), patch.noises.len()));
+    let mut buf = Vec::with_capacity(encoded_len(patch));
     buf.extend_from_slice(MAGIC);
     buf.push(b.to_byte());
     buf.extend_from_slice(&patch.seed.to_le_bytes());
@@ -126,7 +164,10 @@ pub fn encode(patch: &Patch) -> Result<Vec<u8>, String> {
     buf.push(patch.tones.len() as u8);
     buf.push(patch.noises.len() as u8);
 
+    buf.push(patch.transients.len() as u8);
     for tone in &patch.tones {
+        buf.push(tone.amp.len() as u8 | if tone.times.is_empty() { 0 } else { 128 });
+        write_times(&mut buf, &tone.times);
         for &f in &tone.freq {
             put_uint(&mut buf, quant_log(f, FREQ_MIN, FREQ_MAX, fbits), fb);
         }
@@ -141,6 +182,15 @@ pub fn encode(patch: &Patch) -> Result<Vec<u8>, String> {
         );
     }
     for noise in &patch.noises {
+        let mut tag = noise.amp.len() as u16;
+        if !noise.times.is_empty() {
+            tag |= 0x8000;
+        }
+        if let Some(t) = &noise.texture {
+            tag |= if t.sharp { 0x6000 } else { 0x4000 };
+        }
+        buf.extend(tag.to_le_bytes());
+        write_times(&mut buf, &noise.times);
         put_uint(&mut buf, quant_center(noise.center, fbits), fb);
         put_uint(
             &mut buf,
@@ -148,15 +198,28 @@ pub fn encode(patch: &Patch) -> Result<Vec<u8>, String> {
             fb,
         );
         put_uint(&mut buf, quant_lin(noise.decay, DECAY_MAX, abits), ab);
-        for &a in &noise.amp {
-            put_uint(&mut buf, quant_lin(a, 1.0, abits), ab);
+        if let Some(t) = &noise.texture {
+            put_uint(&mut buf, quant_lin(t.rate, 100., 16), 2);
+            buf.push(quant_lin(t.depth, 1., 8) as u8);
+            buf.push(quant_lin(t.phase, std::f32::consts::TAU, 8) as u8);
+            for &a in &noise.amp {
+                buf.push(quant_lin(a.sqrt(), 1., 8) as u8);
+            }
+        } else {
+            for &a in &noise.amp {
+                put_uint(&mut buf, quant_lin(a, 1., abits), ab);
+            }
         }
     }
-
-    debug_assert_eq!(
-        buf.len(),
-        expected_len(b, patch.tones.len(), patch.noises.len())
-    );
+    for t in &patch.transients {
+        put_uint(&mut buf, quant_lin(t.start, 1., 16), 2);
+        buf.push(quant_lin(t.attack_ms, 50., 8) as u8);
+        put_uint(&mut buf, quant_log(t.release_ms, 1., 1000., 16), 2);
+        put_uint(&mut buf, quant_lin(t.gain, 1., 16), 2);
+        put_uint(&mut buf, quant_center(t.center, 16), 2);
+        put_uint(&mut buf, quant_log(t.bandwidth, BW_MIN, BW_MAX, 16), 2);
+    }
+    debug_assert_eq!(buf.len(), encoded_len(patch));
     if buf.len() > b.bytes() {
         return Err(format!(
             "encoded size {} exceeds budget cap {}",
@@ -179,7 +242,7 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
         ));
     }
     if &data[0..4] != MAGIC {
-        return Err("bad magic (expected SFX1)".into());
+        return Err("bad magic (expected SFX2)".into());
     }
     let budget = Budget::from_byte(data[4]).ok_or("unknown budget byte")?;
     let seed = u32::from_le_bytes([data[5], data[6], data[7], data[8]]);
@@ -189,7 +252,7 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
             "samples {samples} out of range [{MIN_SAMPLES}, {MAX_SAMPLES}]"
         ));
     }
-    let (max_tones, max_noises, p) = budget.limits();
+    let (max_tones, max_noises, _) = budget.limits();
     let tone_count = data[13] as usize;
     let noise_count = data[14] as usize;
     if tone_count > max_tones {
@@ -200,17 +263,10 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
             "noise count {noise_count} exceeds limit {max_noises}"
         ));
     }
-    let want = expected_len(budget, tone_count, noise_count);
-    if data.len() != want {
-        return Err(format!(
-            "length {} != canonical length {want} (no padding or trailing bytes allowed)",
-            data.len()
-        ));
+    let hits = data[15] as usize;
+    if hits > 32 || data.len() > budget.bytes() {
+        return Err("patch exceeds limits".into());
     }
-    if want > budget.bytes() {
-        return Err("canonical length exceeds budget cap".into());
-    }
-
     let (fb, ab) = (budget.freq_bytes(), budget.amp_bytes());
     let (fbits, abits) = (budget.freq_bits(), budget.amp_bits());
     let mut r = Reader::new(data);
@@ -218,6 +274,12 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
 
     let mut tones = Vec::with_capacity(tone_count);
     for _ in 0..tone_count {
+        let tag = r.uint(1)?;
+        let p = (tag & 127) as usize;
+        if p < 2 {
+            return Err("empty tone curve".into());
+        }
+        let times = read_times(&mut r, p, tag & 128 != 0)?;
         let mut freq = Vec::with_capacity(p);
         for _ in 0..p {
             freq.push(dequant_log(r.code(fb, fbits)?, FREQ_MIN, FREQ_MAX, fbits));
@@ -229,6 +291,7 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
         let decay = dequant_lin(r.code(ab, abits)?, DECAY_MAX, abits);
         let phase = dequant_lin(r.code(ab, abits)?, std::f32::consts::TAU, abits);
         tones.push(Tone {
+            times,
             freq,
             amp,
             decay,
@@ -237,22 +300,58 @@ pub fn decode(data: &[u8]) -> Result<Patch, String> {
     }
     let mut noises = Vec::with_capacity(noise_count);
     for _ in 0..noise_count {
+        let tag = r.uint(2)?;
+        let p = (tag & 0x1fff) as usize;
+        if !(2..=512).contains(&p) || tag & 0x6000 == 0x2000 {
+            return Err("invalid noise flags or curve length".into());
+        }
+        let times = read_times(&mut r, p, tag & 0x8000 != 0)?;
         let center = dequant_center(r.code(fb, fbits)?, fbits);
         let bandwidth = dequant_log(r.code(fb, fbits)?, BW_MIN, BW_MAX, fbits);
         let decay = dequant_lin(r.code(ab, abits)?, DECAY_MAX, abits);
+        let texture = if tag & 0x4000 != 0 {
+            Some(Texture {
+                sharp: tag & 0x2000 != 0,
+                rate: dequant_lin(r.uint(2)?, 100., 16),
+                depth: dequant_lin(r.uint(1)?, 1., 8),
+                phase: dequant_lin(r.uint(1)?, std::f32::consts::TAU, 8),
+            })
+        } else {
+            None
+        };
         let mut amp = Vec::with_capacity(p);
         for _ in 0..p {
-            amp.push(dequant_lin(r.code(ab, abits)?, 1.0, abits));
+            amp.push(if texture.is_some() {
+                dequant_lin(r.uint(1)?, 1., 8).powi(2)
+            } else {
+                dequant_lin(r.code(ab, abits)?, 1., abits)
+            });
         }
         noises.push(Noise {
             center,
             bandwidth,
             amp,
             decay,
+            times,
+            texture,
         });
     }
-
+    let mut transients = Vec::with_capacity(hits);
+    for _ in 0..hits {
+        transients.push(Transient {
+            start: dequant_lin(r.uint(2)?, 1., 16),
+            attack_ms: dequant_lin(r.uint(1)?, 50., 8),
+            release_ms: dequant_log(r.uint(2)?, 1., 1000., 16),
+            gain: dequant_lin(r.uint(2)?, 1., 16),
+            center: dequant_center(r.uint(2)?, 16),
+            bandwidth: dequant_log(r.uint(2)?, BW_MIN, BW_MAX, 16),
+        });
+    }
+    if r.pos != data.len() {
+        return Err("trailing patch bytes".into());
+    }
     let patch = Patch {
+        transients,
         budget,
         seed,
         samples,
@@ -326,17 +425,11 @@ mod tests {
     }
 
     #[test]
-    fn worst_case_sizes_fit() {
-        // 满配最坏长度：243 / 991 / 4079，均严守上限。
-        for (b, want) in [
-            (Budget::B256, 243usize),
-            (Budget::K1, 991),
-            (Budget::K4, 4079),
-        ] {
-            let (t, n, _) = b.limits();
-            assert_eq!(expected_len(b, t, n), want);
-            assert!(want <= b.bytes());
-        }
+    fn reject_wrong_version() {
+        let mut bytes = [0; 16];
+        bytes[..4].copy_from_slice(b"SFX1");
+        bytes[9..13].copy_from_slice(&2400u32.to_le_bytes());
+        assert!(decode(&bytes).is_err());
     }
 
     #[test]

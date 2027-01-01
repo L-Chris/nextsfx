@@ -7,6 +7,8 @@ RUSTFLAGS="-C target-feature=+simd128" cargo build --locked --release --target w
 wasm-bindgen --target web --no-typescript --out-name engine --out-dir "$out" \
   target/wasm32-unknown-unknown/release/nextsfx_web.wasm
 cp web/*.html web/*.js web/*.css LICENSE "$out/"
+mkdir -p "$out/pairs"
+cp samples/pairs/*.sfx samples/pairs/index.json "$out/pairs/"
 cp samples/*.wav samples/README.md "$out/samples/"
 mkdir -p "$out/samples/archmage"
 cp samples/archmage/*.wav "$out/samples/archmage/"

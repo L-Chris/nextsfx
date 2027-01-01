@@ -101,15 +101,15 @@ fn matching_is_reproducible_and_improves_a_sweep() {
     assert_eq!(synthesize(&a.patch), synthesize(&b.patch));
 }
 
-/// Manually assembled v1 file, independent of the writer. Future versions must
+/// Manually assembled v2 file, independent of the writer. Future versions must
 /// not silently reinterpret a saved patch after changing the budget table.
 #[test]
-fn v1_minimal_noise_patch_still_plays() {
-    let mut bytes = b"SFX1".to_vec();
+fn v2_minimal_noise_patch_still_plays() {
+    let mut bytes = b"SFX2".to_vec();
     bytes.push(0); // 256 byte profile
     bytes.extend(1984_u32.to_le_bytes());
     bytes.extend(2400_u32.to_le_bytes());
-    bytes.extend([0, 1]); // no sinusoids, one noise source
+    bytes.extend([0, 1, 0, 15, 0]); // no sinusoids, one noise source
     bytes.extend([0, 0, 0, 0, 0]); // white, minimum bandwidth, no decay
     bytes.extend([64; 15]);
     let p = decode(&bytes).unwrap();

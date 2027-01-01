@@ -23,8 +23,8 @@ mod patch;
 mod synth;
 
 pub use budget::Budget;
-pub use format::{decode, encode};
-pub use patch::{Noise, Patch, Tone, validate};
+pub use format::{decode, encode, encoded_len};
+pub use patch::{Noise, Patch, Texture, Tone, Transient, validate};
 pub use synth::synthesize;
 
 #[cfg(feature = "json")]

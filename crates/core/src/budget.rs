@@ -2,7 +2,7 @@
 
 /// 三档字节预算。文件为变长紧凑编码，但总长严守 [`Budget::bytes`] 上限。
 ///
-/// 三档在「正弦/噪声数量上限、每条曲线点数、量化精度」上全部递增。
+/// 三档在「正弦/噪声数量上限、初始分析网格点数、量化精度」上全部递增。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "json", derive(serde::Serialize, serde::Deserialize))]
 pub enum Budget {
@@ -24,15 +24,15 @@ impl Budget {
         }
     }
 
-    /// `(正弦最多个数, 噪声最多个数, 每条曲线的固定点数)`。
+    /// `(正弦最多个数, 噪声最多个数, 初始分析网格点数)`。
     ///
-    /// 三个值均 >= 2，且随档位严格递增。点数取各档字节上限内可容纳的
-    /// 最大值（满配时最坏文件长 243 / 991 / 4079 字节）。
+    /// 三个值均 >= 2，且随档位严格递增。
+    /// 初始网格可装入预算，更细或非均匀网格按实际编码长度分配。
     pub fn limits(self) -> (usize, usize, usize) {
         match self {
             Budget::B256 => (4, 2, 15),
             Budget::K1 => (8, 4, 19),
-            Budget::K4 => (16, 8, 41),
+            Budget::K4 => (16, 8, 40),
         }
     }
 

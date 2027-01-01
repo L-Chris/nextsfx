@@ -43,7 +43,7 @@ def check(page, url, temp, full):
     expect(loc("footer, .local")).to_have_count(0)
     expect(loc(".sample")).to_have_count(7)
     expect(loc("#filename")).to_have_text("laser.wav")
-    expect(loc("#packed")).to_have_text("694 B")
+    assert 16 <= int(loc("#packed").inner_text().split()[0]) <= 1024
     loc("#loss").click()
     expect(loc("#delta")).to_contain_text("→")
     loc("#spectrum").click()
@@ -61,9 +61,9 @@ def check(page, url, temp, full):
     done()
     loc('[data-budget="256"]').click()
     done()
-    expect(loc("#packed")).to_have_text("243 B")
     baseline = download("sfx").read_bytes()
-    assert baseline.startswith(b"SFX1") and len(baseline) == 243
+    assert baseline.startswith(b"SFX2") and 16 <= len(baseline) <= 256
+    expect(loc("#packed")).to_have_text(f"{len(baseline)} B")
     loc("#value").fill("0.72")
     loc("#value").press("Enter")
     expect(loc("#status")).to_have_text("已编辑")
@@ -80,18 +80,65 @@ def check(page, url, temp, full):
     expect(loc("#status")).to_have_text("已导入独立参数")
     expect(loc("#playA")).to_be_disabled()
     expect(loc("#playB")).to_be_enabled()
-    expect(loc("#packed")).to_have_text("243 B")
+    expect(loc("#packed")).to_have_text(f"{edited.stat().st_size} B")
     loc("#playB").click()
     page.wait_for_function("!document.querySelector('#cursor').hidden")
     loc("#file").set_input_files(text)
     expect(loc("#title")).to_have_text(text.name)
     assert download("sfx").read_bytes() == edited.read_bytes()
+    # Exercise variable time grids, modulation and independent attacks with
+    # every source WAV still blocked, including editing and quantized export.
+    v2 = {
+        "budget": "K1", "seed": 4, "samples": 24000, "tones": [],
+        "noises": [{
+            "times": [0, 6000, 65535], "amp": [0.0, 0.25, 0.01],
+            "texture": {"rate": 7, "depth": 0.45, "phase": 0, "sharp": True},
+            "center": 2000, "bandwidth": 900, "decay": 0,
+        }],
+        "transients": [{
+            "start": 0.23, "gain": 0.3, "attack_ms": 1, "release_ms": 22,
+            "center": 4000, "bandwidth": 1800,
+        }],
+    }
+    extra = temp / "layers.json"
+    extra.write_text(json.dumps(v2))
+    loc("#file").set_input_files(extra)
+    expect(loc("#title")).to_have_text(extra.name)
+    expect(loc("#component option")).to_have_count(2)
+    loc("#node").fill("2")
+    loc("#node").press("Enter")
+    expect(loc("#hint")).to_contain_text("9.2%")
+    loc("#modulation").click()
+    expect(loc(".texture-mode")).to_be_visible()
+    loc(".texture-mode").click()
+    expect(loc(".texture-mode")).to_have_text("平缓带通")
+    expect(loc("#status")).to_have_text("已编辑")
+    loc("#component").select_option(index=1)
+    expect(loc("#points")).to_be_hidden()
+    loc('[aria-label="增益数值"]').fill("0.6")
+    loc('[aria-label="增益数值"]').press("Enter")
+    expect(loc("#export")).to_be_enabled()
+    updated = json.loads(download("json").read_text())
+    assert not updated["noises"][0]["texture"]["sharp"]
+    assert abs(updated["transients"][0]["gain"] - 0.6) < 0.001
+    stand_alone = download("sfx")
+    loc("#file").set_input_files(stand_alone)
+    expect(loc("#title")).to_have_text(stand_alone.name)
+    expect(loc("#playA")).to_be_disabled()
+    expect(loc("#playB")).to_be_enabled()
+    old = temp / "legacy.sfx"
+    old.write_bytes(b"SFX1" + bytes(16))
+    loc("#file").set_input_files(old)
+    expect(loc("#notice")).to_contain_text("SFX1")
     page.unroute("**/samples/*.wav")
     page.reload()
     done()
     loc("#rounds").select_option("1000")
     loc("#fit").click()
     expect(loc("#status")).to_have_text("优化中")
+    reference = loc("#waveA").evaluate("c => c.toDataURL()")
+    page.wait_for_function("document.getElementById('bar').value >= 5")
+    assert reference == loc("#waveA").evaluate("c => c.toDataURL()")
     loc("#fit").click()
     expect(loc("#status")).to_contain_text("已停止")
     expect(loc("#playB")).to_be_enabled()
@@ -109,7 +156,7 @@ def check(page, url, temp, full):
                 done()
                 size = int(loc("#packed").inner_text().split()[0])
                 before, after = map(float, loc("#delta").text_content().split(" → "))
-                assert 15 <= size <= budget and 0 <= after < before
+                assert 16 <= size <= budget and 0 <= after < before
                 print(name, budget, size, before, after, flush=True)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -199,9 +246,25 @@ def check_archmage(browser, url, all_sounds):
             expect(loc("#title")).to_have_text(title)
             expect(loc("#status")).to_have_text("Fit complete")
             size = int(loc("#packed").inner_text().split()[0])
-            assert 15 <= size <= 1024
+            assert 16 <= size <= 1024
             expect(loc("#playB")).to_be_enabled()
             print(key, size, loc("#error").inner_text(), flush=True)
+    page.goto(url.rstrip("/") + "/compare.html#archmage/current")
+    expect(loc("#choice option")).to_have_count(17)
+    expect(loc("#choice")).to_have_value("archmage/current")
+    expect(loc("#percent")).to_contain_text("%")
+    for side in "ABC":
+        button = loc(f'[data-side="{side}"]')
+        button.click()
+        expect(button).to_have_attribute("aria-pressed", "true")
+    loc("#stop").click()
+    expect(loc("#clock")).to_have_text("0.000 s")
+    loc("#choice").select_option("archmage/charge")
+    expect(loc("#percent")).to_contain_text("%")
+    loc("#language").select_option("zh")
+    expect(loc('[data-side="C"]')).to_have_text("新版")
+    page.set_viewport_size({"width": 320, "height": 780})
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()
     print("Localization, library and stable layout checks passed")

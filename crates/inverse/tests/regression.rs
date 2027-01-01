@@ -10,6 +10,7 @@ const SR: f32 = SAMPLE_RATE as f32;
 
 fn tone(freq: f32, amp: f32, decay: f32, phase: f32, p: usize) -> Tone {
     Tone {
+        times: vec![],
         freq: vec![freq; p],
         amp: vec![amp; p],
         decay,
@@ -33,6 +34,7 @@ fn peak_near(spec: &[f32], target: f32, tol: f32) -> f32 {
 fn beep_recognizable() {
     let p = Budget::B256.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::B256,
         seed: 42,
         samples: 9600,
@@ -52,6 +54,7 @@ fn beep_recognizable() {
 fn metallic_partials_preserved() {
     let p = Budget::K1.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::K1,
         seed: 42,
         samples: 12000,
@@ -111,11 +114,14 @@ fn sweep_direction_preserved() {
 fn noise_band_preserved() {
     let p = Budget::K1.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::K1,
         seed: 7,
         samples: 9600,
         tones: vec![],
         noises: vec![Noise {
+            texture: None,
+            times: vec![],
             center: 1800.0,
             bandwidth: 1200.0,
             amp: vec![0.6; p],
@@ -137,11 +143,14 @@ fn noise_band_preserved() {
 fn deterministic_across_runs() {
     let p = Budget::K1.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::K1,
         seed: 3,
         samples: 9600,
         tones: vec![tone(660.0, 0.6, 8.0, 0.2, p)],
         noises: vec![Noise {
+            texture: None,
+            times: vec![],
             center: 0.0,
             bandwidth: 1000.0,
             amp: vec![0.2; p],
@@ -163,6 +172,7 @@ fn deterministic_across_runs() {
 fn progress_always_best_quantized() {
     let p = Budget::B256.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::B256,
         seed: 1,
         samples: 9600,
@@ -195,6 +205,7 @@ fn progress_always_best_quantized() {
 fn cancel_immediate() {
     let p = Budget::B256.limits().2;
     let patch = Patch {
+        transients: vec![],
         budget: Budget::B256,
         seed: 1,
         samples: 9600,
