@@ -1,6 +1,7 @@
 """Reproduce playback measurements on a loopback server with a built target/player-tests."""
 import argparse
 import csv
+import json
 import statistics
 import threading
 from functools import partial
@@ -69,7 +70,7 @@ def warmed(browser, url):
         return rows
     }""")
     page.context.close()
-    assert len(result) == 17
+    assert len(result) == len(json.loads((ROOT / "samples/patches/index.json").read_text()))
     assert max(r["peak"] for r in result) < 1e-5
     return result
 

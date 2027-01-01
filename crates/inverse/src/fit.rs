@@ -29,6 +29,8 @@ enum Coord {
     TonePhase(usize),
     NoiseCenter(usize),
     NoiseBw(usize),
+    LowEdge(usize),
+    HighEdge(usize),
     NoiseAmp(usize, usize),
     NoiseDecay(usize),
     ModRate(usize),
@@ -103,6 +105,21 @@ fn apply_coord(p: &mut Patch, c: Coord, d: f32) {
         Coord::ToneDecay(t) => p.tones[t].decay = (p.tones[t].decay + d).clamp(0.0, 100.0),
         Coord::TonePhase(t) => p.tones[t].phase = wrap_phase(p.tones[t].phase + d),
         Coord::NoiseCenter(n) => p.noises[n].center = (p.noises[n].center + d).clamp(20.0, 11900.0),
+        Coord::LowEdge(n) | Coord::HighEdge(n) => {
+            let a = &mut p.noises[n];
+            let mut low = (a.center - 0.5 * a.bandwidth).max(10.);
+            let mut high = (a.center + 0.5 * a.bandwidth).min(11990.);
+            if high - low < 20. {
+                return;
+            }
+            if matches!(c, Coord::LowEdge(_)) {
+                low = (low + d).clamp(10., high - 20.);
+            } else {
+                high = (high + d).clamp(low + 20., 11990.);
+            }
+            a.center = ((low + high) * 0.5).clamp(20., 11900.);
+            a.bandwidth = high - low;
+        }
         Coord::NoiseBw(n) => {
             p.noises[n].bandwidth = (p.noises[n].bandwidth + d).clamp(20.0, 12000.0)
         }
@@ -155,6 +172,8 @@ fn base_step(p: &Patch, c: Coord) -> f32 {
         Coord::ToneDecay(t) => (p.tones[t].decay * 0.2 + 0.5).max(1.0),
         Coord::TonePhase(_) => std::f32::consts::FRAC_PI_4 / 2.0,
         Coord::NoiseCenter(n) => (p.noises[n].center * 0.05).max(5.0),
+        Coord::LowEdge(n) => ((p.noises[n].center - 0.5 * p.noises[n].bandwidth) * 0.12).max(5.),
+        Coord::HighEdge(n) => ((p.noises[n].center + 0.5 * p.noises[n].bandwidth) * 0.06).max(5.),
         Coord::NoiseBw(n) => (p.noises[n].bandwidth * 0.1).max(10.0),
         Coord::NoiseDecay(n) => (p.noises[n].decay * 0.2 + 0.5).max(1.0),
     }
@@ -181,6 +200,9 @@ fn build_order(p: &Patch) -> Vec<Coord> {
             v.extend([Coord::ModRate(n), Coord::ModDepth(n), Coord::ModPhase(n)]);
         }
         if noise.center != 0.0 {
+            if noise.texture.as_ref().is_some_and(|t| t.sharp) {
+                v.extend([Coord::LowEdge(n), Coord::HighEdge(n)]);
+            }
             v.push(Coord::NoiseCenter(n));
             v.push(Coord::NoiseBw(n));
         }
@@ -243,6 +265,12 @@ impl Search {
             Group::ToneScale(0.75),
         ];
         let mut schedule: Vec<Move> = groups.iter().map(|&g| Move::Group(g)).collect();
+        if best_patch.noises.iter().any(|n| n.texture.is_some()) {
+            schedule.extend([
+                Move::Group(Group::NoiseScale(1.12)),
+                Move::Group(Group::NoiseScale(0.90)),
+            ]);
+        }
         schedule.extend((0..order.len()).map(Move::Coord));
 
         Self {
@@ -296,6 +324,64 @@ impl Search {
                 }
             }
         }
+    }
+}
+
+// Every candidate entering the race has paid its complete storage cost.
+// Keep each family independent until its global parameters have been probed.
+struct Seed {
+    patch: Patch,
+    loss: f32,
+}
+impl Seed {
+    fn consider(
+        &mut self,
+        candidate: Patch,
+        eval: &mut impl FnMut(&Patch) -> f32,
+    ) -> Result<(), String> {
+        let q = quantize(&candidate)?;
+        let loss = eval(&q);
+        if loss < self.loss
+            || (loss == self.loss
+                && tinysfx_core::encoded_len(&q) < tinysfx_core::encoded_len(&self.patch))
+        {
+            self.patch = q;
+            self.loss = loss;
+        }
+        Ok(())
+    }
+
+    fn balance(
+        &mut self,
+        eval: &mut impl FnMut(&Patch) -> f32,
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        let Some((i, band)) = self
+            .patch
+            .noises
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.texture.as_ref().is_some_and(|t| t.sharp))
+            .min_by(|a, b| a.1.center.total_cmp(&b.1.center))
+        else {
+            return Ok(());
+        };
+        let low = (band.center - band.bandwidth * 0.5).max(10.);
+        let seed = self.patch.clone();
+        for scale in [1., 1.35, 1.5, 0.8, 1.15, 2.] {
+            for gain_db in [0., 1., 2., 3., -1.] {
+                if cancel.load(Ordering::Relaxed) {
+                    return Ok(());
+                }
+                let mut p = seed.clone();
+                apply_coord(&mut p, Coord::LowEdge(i), low * (scale - 1.));
+                let gain = 10f32.powf(gain_db / 20.);
+                apply_group(&mut p, Group::NoiseScale(gain));
+                apply_group(&mut p, Group::ToneScale(gain));
+                self.consider(p, eval)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -374,55 +460,110 @@ pub fn fit(
         }
     }
 
-    let mut best_patch = quantize(&best_patch)?;
-    let mut best_loss = eval(&best_patch);
-    let conventional = best_patch.clone();
-    let conventional_loss = best_loss;
+    let conventional = quantize(&best_patch)?;
+    let conventional_loss = eval(&conventional);
+    let mut prior = Seed {
+        patch: conventional.clone(),
+        loss: conventional_loss,
+    };
     if !cancel.load(Ordering::Relaxed) {
-        for candidate in crate::texture::candidates(samples, budget, &tracked, cancel) {
+        for p in crate::texture::candidates(samples, budget, &tracked, cancel) {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let l = eval(&candidate);
-            if l < best_loss
-                || (l == best_loss
-                    && tinysfx_core::encoded_len(&candidate)
-                        < tinysfx_core::encoded_len(&best_patch))
-            {
-                best_patch = candidate;
-                best_loss = l;
+            prior.consider(p, &mut eval)?;
+        }
+    }
+    let mut alternative = Seed {
+        patch: prior.patch.clone(),
+        loss: prior.loss,
+    };
+    // Sparse hits separated by silence already have explicit event times.
+    // Replacing them with a continuous envelope loses the sharp attack.
+    let mut sum = 0.;
+    let mut square = 0.;
+    for block in samples.chunks(96) {
+        let e = block.iter().map(|v| v * v).sum::<f32>();
+        sum += e;
+        square += e * e;
+    }
+    let isolated = !prior.patch.transients.is_empty()
+        && sum * sum < 0.12 * square * samples.len().div_ceil(96) as f32;
+    if !cancel.load(Ordering::Relaxed) && prior.loss > 0. && !isolated {
+        let mut noise = Seed {
+            patch: prior.patch.clone(),
+            loss: f32::INFINITY,
+        };
+        for p in crate::balance::candidates(samples, &prior.patch, cancel) {
+            for scale in [1., 0.82] {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let mut candidate = p.clone();
+                apply_group(&mut candidate, Group::NoiseScale(scale));
+                noise.consider(candidate, &mut eval)?;
+            }
+        }
+        if noise.loss.is_finite() {
+            noise.balance(&mut eval, cancel)?;
+            alternative.consider(noise.patch, &mut eval)?;
+        }
+        for p in crate::pitch::candidates(samples, budget, cancel) {
+            for tone in [1., 0.75] {
+                for noise in [1., 0.65] {
+                    if cancel.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let mut candidate = p.clone();
+                    apply_group(&mut candidate, Group::ToneScale(tone));
+                    apply_group(&mut candidate, Group::NoiseScale(noise));
+                    alternative.consider(candidate, &mut eval)?;
+                }
             }
         }
     }
     let mut best = Progress {
         iteration: 0,
-        loss: best_loss,
-        patch: best_patch.clone(),
+        loss: alternative.loss,
+        patch: alternative.patch.clone(),
     };
     progress(&best);
     if iterations == 0 || cancel.load(Ordering::Relaxed) {
         return Ok(best);
     }
-
-    let mut winner = Search::new(best_patch, best_loss);
-    let mut challenger = if winner.patch != conventional && conventional_loss < 1.5 * best_loss {
+    let mut winner = Search::new(alternative.patch, alternative.loss);
+    let mut challenger = if prior.patch != winner.patch {
+        Some(Search::new(prior.patch, prior.loss))
+    } else if winner.patch != conventional && conventional_loss < 1.5 * best.loss {
         Some(Search::new(conventional, conventional_loss))
     } else {
         None
     };
     // Preserve the same search prefix for 200, 500 and 1000 round runs.
-    let warmup = 200;
+    // A compact model can improve faster than a large initial winner.
+    // At 200 rounds keep a close race, or a rapidly closing gap, alive
+    // through round 500. A clear loser does not double the full search.
+    let initial_gap = challenger.as_ref().map_or(0., |s| s.loss - winner.loss);
     for it in 1..=iterations {
         if cancel.load(Ordering::Relaxed) {
             return Ok(best);
         }
         winner.advance(&mut eval, cancel);
         if let Some(other) = challenger.as_mut()
-            && it <= warmup
+            && it <= 500
         {
             other.advance(&mut eval, cancel);
             if other.loss < winner.loss {
                 std::mem::swap(other, &mut winner);
+            }
+        }
+        if it == 200
+            && let Some(other) = challenger.as_ref()
+        {
+            let gap = other.loss - winner.loss;
+            let closing = gap <= initial_gap * 0.3 && gap < 0.15 * winner.loss;
+            if gap > 0.035 * winner.loss && !closing {
+                challenger = None;
             }
         }
         best.iteration = it;

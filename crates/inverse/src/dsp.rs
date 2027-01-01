@@ -42,13 +42,19 @@ pub struct Stft {
 
 impl Stft {
     pub fn new(n: usize, hop: usize) -> Self {
-        assert!(n >= 2 && n.is_multiple_of(2) && hop >= 1);
+        Self::padded(n, hop, 1)
+    }
+
+    // Zero padding samples the same window on a finer frequency grid.
+    pub fn padded(n: usize, hop: usize, factor: usize) -> Self {
+        assert!(n >= 2 && n.is_multiple_of(2) && hop >= 1 && factor >= 1);
+        let fft_size = n * factor;
         let mut planner = FftPlanner::new();
-        let fft = planner.plan_fft_forward(n);
+        let fft = planner.plan_fft_forward(fft_size);
         let scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
         let window = hann(n);
         let cg = window.iter().sum::<f32>() / n as f32; // Hann ≈ 0.5
-        let bins = n / 2 + 1;
+        let bins = fft_size / 2 + 1;
         let mut norm = vec![2.0 / (n as f32 * cg); bins];
         norm[0] = 1.0 / (n as f32 * cg);
         norm[bins - 1] = 1.0 / (n as f32 * cg);
@@ -58,7 +64,7 @@ impl Stft {
             bins,
             fft,
             window,
-            buf: vec![Complex::new(0.0, 0.0); n],
+            buf: vec![Complex::new(0.0, 0.0); fft_size],
             scratch,
             norm,
         }
@@ -67,6 +73,7 @@ impl Stft {
     /// 取第 i 帧（中心 = i*hop），加窗；前导 /  trailing 半窗零填充（中心对齐）。
     #[inline]
     fn gather(&mut self, samples: &[f32], i: usize) {
+        self.buf[self.n..].fill(Complex::default());
         let center = (i * self.hop) as i64;
         let half = (self.n / 2) as i64;
         for k in 0..self.n {

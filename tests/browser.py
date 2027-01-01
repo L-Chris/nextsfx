@@ -274,10 +274,13 @@ def check_archmage(browser, url, all_sounds):
     assert page.title().startswith("resfx")
     expect(loc('a[href*="player.html"]')).to_have_count(0)
     page.goto(url.rstrip("/") + "/compare.html#archmage/current")
-    expect(loc("#choice option")).to_have_count(17)
+    patches = ROOT / "samples/patches"
+    ids = json.loads((patches / "index.json").read_text())
+    assert len(ids) == len(set(ids)) and len(ids) >= 34
+    expect(loc("#choice option")).to_have_count(len(ids))
     expect(loc("#choice")).to_have_value("archmage/current")
     expect(loc("[data-side]")).to_have_count(2)
-    expect(loc("#synth")).to_have_text("960 B")
+    expect(loc("#synth")).to_have_text(f"{(patches / 'archmage/current.sfx').stat().st_size} B")
     expect(loc("#ratio")).to_contain_text("×")
     expect(loc("#error")).to_contain_text(".")
     for side in "AB":
@@ -286,14 +289,18 @@ def check_archmage(browser, url, all_sounds):
         expect(button).to_have_attribute("aria-pressed", "true")
     loc("#stop").click()
     expect(loc("#clock")).to_have_text("0.000 s")
-    loc("#choice").select_option("archmage/charge")
-    expect(loc("#synth")).to_have_text("503 B")
+    for name in ["embers", "snow", "call_eagle", "call_whale", "charge"]:
+        loc("#choice").select_option("archmage/" + name)
+        size = (patches / "archmage" / (name + ".sfx")).stat().st_size
+        assert 16 <= size <= 1024
+        expect(loc("#synth")).to_have_text(f"{size} B")
+        expect(loc('[data-side="B"]')).to_be_enabled()
     loc("#language").select_option("zh")
     expect(loc('[data-side="B"]')).to_have_text("合成")
     page.set_viewport_size({"width": 320, "height": 780})
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     report = page.evaluate((ROOT / "tests/playback.js").read_text())
-    assert report["cases"] == 24
+    assert report["cases"] == len(ids) + 7
     print("JS and Rust playback checks", report)
     assert not errors, errors
     page.close()

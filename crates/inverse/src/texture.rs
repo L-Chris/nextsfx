@@ -72,6 +72,58 @@ fn carriers(x: &[f32], limit: usize) -> (Vec<Tone>, Vec<f32>) {
     (tones, residual)
 }
 
+// A stationary carrier with exponential decay is often a better description
+// than interpolating the spurious bends at the zero-padded window boundaries.
+fn decay_candidate(x: &[f32], tones: &[Tone], budget: Budget) -> Patch {
+    let mut out = Patch {
+        budget,
+        seed: 0,
+        samples: x.len() as u32,
+        tones: vec![],
+        noises: vec![],
+        transients: vec![],
+    };
+    for tone in tones {
+        let freq = tone.freq[0];
+        let size = ((SR * 6. / freq) as usize).clamp(384, 1200);
+        let mut times = vec![];
+        let mut amps = vec![];
+        let step = Complex::from_polar(1., std::f64::consts::TAU * freq as f64 / SR as f64);
+        let mut phase = Complex::new(1., 0.);
+        for (i, chunk) in x.chunks_exact(size).enumerate() {
+            let mut z = Complex::<f64>::default();
+            for &v in chunk {
+                z += phase * v as f64;
+                phase *= step;
+            }
+            amps.push((2. * z.norm() / size as f64) as f32);
+            times.push((i as f32 + 0.5) * size as f32 / SR);
+        }
+        let peak = amps.iter().copied().fold(0., f32::max);
+        let (slope, count) = crate::dsp::log_slope(&times, &amps, peak * 0.05);
+        if count < 2 {
+            continue;
+        }
+        let decay = (-slope).clamp(0., 100.);
+        // Weighted projection onto the decaying complex carrier.
+        let fade = (-decay as f64 / SR as f64).exp();
+        let mut z = Complex::<f64>::default();
+        let mut energy = 0.;
+        let mut ph = Complex::<f64>::new(1., 0.);
+        for &v in x {
+            z += ph * v as f64;
+            energy += ph.norm_sqr();
+            ph *= step * fade;
+        }
+        let mut layer = tone.clone();
+        layer.amp.fill((2. * z.norm() / energy).min(1.) as f32);
+        layer.phase = (z.re.atan2(z.im) as f32).rem_euclid(TAU);
+        layer.decay = decay;
+        out.tones.push(layer);
+    }
+    out
+}
+
 // Onsets are localized to 2 ms blocks. Use a separate window to determine
 // the burst bandwidth and follow its energy until one e-fold of decay.
 fn attacks(x: &[f32], count: usize) -> Vec<Transient> {
@@ -213,7 +265,7 @@ fn bands(power: &[f32], count: usize) -> Vec<(usize, usize, f32, f32)> {
 
 // Factor coherent tremolo out of the band envelope, leaving its irregular
 // motion for the adaptive knots. Require three cycles and significant power.
-fn modulation(a: &mut [f32], duration: f32) -> Texture {
+pub(super) fn modulation(a: &mut [f32], duration: f32) -> Texture {
     let mut t = Texture {
         rate: 0.,
         depth: 0.,
@@ -302,6 +354,9 @@ pub fn candidates(x: &[f32], budget: Budget, tracked: &Patch, cancel: &AtomicBoo
     let hits = attacks(&residual, (budget.bytes() / 64).min(32));
     let mut out = Vec::new();
     let mut add = |p: &Patch| out.extend(crate::allocate::allocate(p));
+    if !tones.is_empty() {
+        add(&decay_candidate(x, &tones, budget));
+    }
     let mut mixed = tracked.clone();
     mixed.transients = hits.clone();
     add(&mixed);

@@ -17,7 +17,7 @@
 4. 「频谱对比」按对数频率显示平均幅度，「拟合损失」显示每轮最佳值。所有分量共同发声。右侧选择要编辑的分量，可以拖动包络、调整频率或修改瞬态的位置、起音和释放。纹理噪声旁的「调制」可切换到速率、深度、相位和带通模式。
 5. 从右上角导出二进制参数、JSON 或 16 位合成 WAV。重新打开页面，直接导入 `.sfx` 或 JSON 即可独立试听和编辑。导入新文件、切换示例或重新拟合会替换当前结果，请先保存需要的修改。
 
-「音效对比」提供 17 组预先拟合的样例，统一使用 1 KB 和 500 轮。可以从[蓄力](https://l-chris.github.io/resfx/compare.html#archmage/charge)和[电流](https://l-chris.github.io/resfx/compare.html#archmage/current)开始，在同一播放位置切换原声与合成，查看实际参数大小、压缩倍数和拟合误差。
+「音效对比」提供 34 组预先拟合的样例，统一使用 1 KB 和 500 轮。打开[余烬](https://l-chris.github.io/resfx/compare.html#archmage/embers)、[落雪](https://l-chris.github.io/resfx/compare.html#archmage/snow)、[鹰啸](https://l-chris.github.io/resfx/compare.html#archmage/call_eagle)或[狼嚎](https://l-chris.github.io/resfx/compare.html#archmage/call_wolf)，可以在同一播放位置切换原声与合成，查看实际参数大小、压缩倍数和拟合误差。
 
 MP3（最多 2 MiB）使用浏览器原生解码，音频不会上传。对带有效 [Xing / Info 和编码延迟信息](https://github.com/FFmpeg/FFmpeg/blob/master/libavformat/mp3dec.c)的文件，会检查浏览器是否保留了填充并按需裁剪。没有可用标记的文件以实际解码时长为准。压缩倍数使用导入文件的实际大小。
 
@@ -66,8 +66,10 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory target/site
 
 - **自适应预算**按每多用一个字节可减小的估计误差，决定保留哪些分量和曲线细节。最终决策使用量化后实际合成的声音。
 - **分离音调、噪声和瞬态**。短窗跟踪扫频，长窗寻找稳定音调。提取剩余能量中的频带和短促冲击，比较多种组合。
+- **连续音高跟踪**在对数频率网格上搜索连续的滑音与颤音，比较单声部及共享基频的多条谐波。导出时仍然是可独立编辑的正弦曲线。
+- **噪声分频**尝试多组截止频率，依据合成器带通滤波器的功率响应联合估计各带包络，单独微调低切、高切和整体电平。
 - **非均匀控制点**让曲线在转折处保留更多点，在平稳段减小开销。
-- **时变频带损失**在多分辨率 STFT、对数幅度、响度包络、频带能量和瞬态之外，比较约 11 ms 和 43 ms 内各频带的能量变化。[LossWeights](crates/inverse/src/loss.rs) 可调整权重。
+- **拟合损失**在多分辨率 STFT、对数幅度、包络、频带能量、调制和瞬态之外，比较长期频谱形状、整体 RMS 电平、能量沿频率轴的偏移和分频带纹理统计。权重见 [LossWeights](crates/inverse/src/loss.rs)。不同版本的分数需要用同一个评分器复评，详见 [42 段对照结果](docs/REPORT.md)。
 - **持续纹理**用可选的陡峭带通与振幅调制表现窄带噪声、颤动和持续音。节奏不稳定时仍可通过包络描述变化。
 
 目标是可编辑的近似音色。24 kHz 采样率下无法保留 12 kHz 以上的内容。随机噪声、混响、密集瞬态和多个交错的扫频可能失真。更大预算提供更多自由度，有限迭代下不保证每个声音都更接近原声。此版本面向短音效，不面向音乐或语音重建。

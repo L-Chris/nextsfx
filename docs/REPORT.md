@@ -1,10 +1,61 @@
-# SFX 新旧对比与验收
+# resfx 音高与频谱拟合验收
 
-[蓄力](https://l-chris.github.io/resfx/compare.html#archmage/charge) · [电流](https://l-chris.github.io/resfx/compare.html#archmage/current) · [43 组新旧数据](comparison.csv) · [21 组独立合成数据](results.csv)
+[余烬](https://l-chris.github.io/resfx/compare.html#archmage/embers) · [落雪](https://l-chris.github.io/resfx/compare.html#archmage/snow) · [鹰啸](https://l-chris.github.io/resfx/compare.html#archmage/call_eagle) · [狼嚎](https://l-chris.github.io/resfx/compare.html#archmage/call_wolf) · [42 段原始数据](matching.csv)
 
-## 先听这两段
+## 1 KB 预算下的变化
 
-对比页可以在同一播放位置切换原声与合成。17 组样例均使用 **1 KB 上限和 500 轮**，不做额外响度匹配。试听时可以留意蓄力的低音和持续起伏，以及电流的高频嘶声。页面根据加载的 WAV 和 SFX 计算压缩倍数和拟合误差。编辑器可以从音频重新拟合。
+对比页提供 34 组原声与合成，每组 500 轮，保留实际增益。另取河流、降雨、冰雹、低鸣、树冠、沸腾、风止和海洋补测。求解器只接收单声道采样、预算和轮数，不使用文件名或类别。所有结果都从量化后的 SFX 独立渲染。
+
+为控制评分口径，分别把两套算法的输出交给 [9020c03](https://github.com/L-Chris/resfx/tree/9020c03) 和当前版本的评分器。下表以 **9020c03 的统一损失** 为准，越低越好。变化按各组算术平均值计算。
+
+| 音效 | 误差降低 | 改动前 | 改动后 | 平均变化 |
+| --- | ---: | ---: | ---: | ---: |
+| 全部 | 36/42 | 1.8328 | 1.6258 | −11.3% |
+| 召唤音效 | 16/16 | 1.9922 | 1.5901 | −20.2% |
+| 环境音补测 | 7/8 | 1.9319 | 1.8505 | −4.2% |
+| 余烬 | 1/1 | 2.4671 | 2.1532 | −12.7% |
+| 落雪 | 1/1 | 1.9054 | 1.6875 | −11.4% |
+| 狼嚎 | 1/1 | 1.8445 | 1.1146 | −39.6% |
+| 鲸鸣 | 1/1 | 1.8739 | 1.1630 | −37.9% |
+| 凤鸣 | 1/1 | 2.1993 | 1.4306 | −35.0% |
+| 鹰啸 | 1/1 | 2.1044 | 1.4102 | −33.0% |
+
+- **回退项**包括按钮提示音（+5.7%）、深渊（+5.1%）、玻璃碰撞（+1.2%）、激光射击（+1.0%）、持续引导（+0.9%）和降雨（+0.3%）。按当前评分器复评，两套输出中有 40/42 段改善，整体均值从 2.0928 降到 1.7788。两套指标的绝对值不能直接比较。
+- **听感**。鹰啸找回了连续滑音，但原声分叉的尾音和气声仍有差距。余烬的爆裂和落雪的颗粒仍偏平。这批测试没有做盲听，损失变化不能换算为听感提升。所用素材包含开发期间检查过的样本，补测组也来自同一游戏。
+- **存储和计算**。34 份预拟合参数均未超过 1024 B。另对余烬、落雪、鹰啸、鹤鸣、狼嚎和虎啸运行 256 B、4 KB 两档 500 轮。各档均未超限。鹰啸在 256 B 下仍可能选中纯噪声。候选数量增加，接近的两个解可能同时搜索到第 500 轮，分析耗时会增加。SFX 格式、JS 播放器和 Rust 合成器均未改动。
+
+## 频带与纹理
+
+用网页同样的 2048 点 Hann 窗、50% 重叠频谱，先对每个频带内的时间平均功率求和，再计算合成与原声之比的 10 倍常用对数。正值表示偏强。整体电平直接按采样 RMS 计算，未做额外响度匹配。
+
+| 指标 | 改动前 | 改动后 |
+| --- | ---: | ---: |
+| 余烬 20–80 Hz | +6.7 dB | +0.2 dB |
+| 余烬 200–500 Hz | −4.0 dB | −0.6 dB |
+| 余烬 6.3–8 kHz | −18.2 dB | −1.6 dB |
+| 落雪 1–2 kHz | −5.1 dB | −0.8 dB |
+| 落雪 6.3–8 kHz | −8.0 dB | +3.2 dB |
+| 落雪 8–12 kHz | −22.5 dB | −10.8 dB |
+| 落雪整体 RMS | −4.14 dB | −0.55 dB |
+
+余烬经四阶原型 Butterworth 带通至 5.5–7.5 kHz 后，每 4 ms 计算一次无重叠块能量。第 95 百分位与中位数之比从 5.3 dB 提升到 15.1 dB，原声为 34.3 dB。频带总量接近时，短促事件的密度仍值得单独检查。
+
+## 复现
+
+按 [README](../README.md) 安装 Rust、wasm-bindgen，再用 Node.js 22.7 或更高版本加载两个本地构建。下列命令只在本机生成测量数据。省略最后的音效 ID 会测量全部 42 段。WebAssembly 实现、工具链与浮点舍入可能影响搜索轨迹。
+
+```sh
+git worktree add --detach ../resfx-reference 9020c03
+(cd ../resfx-reference && bash scripts/build-web.sh)
+bash scripts/build-web.sh
+node tests/matching.mjs ../resfx-reference/target/site archmage/embers archmage/snow archmage/call_eagle
+node tests/matching.mjs ../resfx-reference/target/site > target/matching.csv
+```
+
+<details>
+<summary>历史测量与原生 Rust 验收记录</summary>
+
+[43 组历史数据](comparison.csv) · [21 组独立合成数据](results.csv)
 
 ## 算法改进的历史测量
 
@@ -50,3 +101,5 @@
 - 新版 43 组均通过预算、长度、有限值和 JSON 往返检查。不同工具链或平台的浮点实现可能让搜索走向不同的解。
 - 原生 Rust 测量使用 `cargo run --release --locked -p resfx-check -- 500`，仅用于检查算法和独立解码。七段音效 × 三种预算全部优于各自初始解。[原始记录](results.csv) 包含压缩倍数、耗时、初始和最佳损失以及谱收敛误差。原生结果不能与 WASM 的计时直接混用。
 - 浏览器运行 `python tests/browser.py --full` 对七段音效做三档 200 轮检查。Chromium 和 WebKit 验证了语言选择、停止、编辑、参数独立导入、导出、对比播放、拟合中参考波形不变，以及爆炸与激光切换时的页面高度。
+
+</details>

@@ -29,6 +29,13 @@ pub struct LossWeights {
     pub transient: f32,
     /// Changes in compressed, perceptually spaced band energy over 11 and 43 ms.
     pub modulation: f32,
+    /// Long-term log-band error and RMS mismatch, both in dB.
+    pub shape: f32,
+    pub level: f32,
+    /// Per-frame displacement in log frequency (octaves).
+    pub transport: f32,
+    /// Envelope sparsity and correlation across time and frequency.
+    pub texture: f32,
 }
 
 impl Default for LossWeights {
@@ -39,12 +46,17 @@ impl Default for LossWeights {
             bands: 0.75,
             transient: 0.5,
             modulation: 0.22,
+            shape: 0.026,
+            level: 0.03,
+            transport: 0.24,
+            texture: 0.16,
         }
     }
 }
 
 /// 缓存的参考特征 + FFT 引擎。构造一次，反复评估候选。
 pub struct LossContext {
+    perception: crate::perceptual::Reference,
     ref_len: usize,
     engines: [Stft; 3],
     ref_frames: [usize; 3],
@@ -153,6 +165,7 @@ impl LossContext {
 
         let max_bins = engines[0].bins;
         Self {
+            perception: crate::perceptual::Reference::new(reference, &ref_mags[0], &ref_mags[2]),
             ref_len: reference.len(),
             engines,
             ref_frames,
@@ -179,6 +192,7 @@ impl LossContext {
         // compares the envelope changes without penalizing constant gain twice.
         let mut previous = [[0f32; NBANDS]; 9];
         let mut modulation = 0f64;
+        let mut measure = crate::perceptual::Measure::default();
 
         for r in 0..3 {
             let bins = self.engines[r].bins;
@@ -197,6 +211,12 @@ impl LossContext {
             }
             for i in 0..frames {
                 self.engines[r].magnitudes(candidate, i, &mut self.mags);
+                if r == 0 {
+                    measure.long(&self.perception, i, &self.mags);
+                }
+                if r == 2 && i % 3 == 0 {
+                    measure.short(&self.mags);
+                }
                 let has_ref = i < ref_frames;
                 let off = i * bins;
                 if r == 1 {
@@ -276,7 +296,7 @@ impl LossContext {
             env_log += ((env_rms(candidate, i) + ENV_EPS).ln() - le).abs() as f64;
         }
         total += w.envelope * (0.25 * env_log / env_frames as f64) as f32;
-        total
+        total + measure.score(&self.perception, candidate, &w)
     }
 }
 
@@ -380,6 +400,10 @@ mod tests {
             bands: 0.0,
             transient: 1.0,
             modulation: 0.,
+            shape: 0.,
+            level: 0.,
+            transport: 0.,
+            texture: 0.,
         };
         let b = loss_with_weights(&x, &y, &w);
         assert!((a - b).abs() > 1e-3);
@@ -396,6 +420,10 @@ mod tests {
             bands: 0.0,
             transient: 0.0,
             modulation: 0.,
+            shape: 0.,
+            level: 0.,
+            transport: 0.,
+            texture: 0.,
         };
         let ln = loss_with_weights(&x, &near, &w);
         let lf = loss_with_weights(&x, &far, &w);

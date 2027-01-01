@@ -11,9 +11,12 @@
 
 mod allocate;
 mod analysis;
+mod balance;
 mod dsp;
 mod fit;
 mod loss;
+mod perceptual;
+mod pitch;
 mod spectrum;
 mod texture;
 mod wav;

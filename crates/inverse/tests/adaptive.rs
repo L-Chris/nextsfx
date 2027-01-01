@@ -74,7 +74,69 @@ fn modulation_metric_tracks_temporal_order() {
         envelope: 0.,
         transient: 0.,
         modulation: 1.,
+        shape: 0.,
+        level: 0.,
+        transport: 0.,
+        texture: 0.,
     };
     assert!(loss_with_weights(&x, &x, &w) < 1e-6);
     assert!(loss_with_weights(&x, &shifted, &w) > 0.1);
+}
+
+#[test]
+fn moving_tonal_calls_survive_the_model_race() {
+    // Independent chirp with vibrato, a harmonic and a band-independent breath.
+    let mut x = noise(16801);
+    let mut phase = 0f64;
+    for (i, y) in x.iter_mut().enumerate() {
+        let t = i as f64 / 24000.;
+        let f = 650. + 900. * (t * 4.).sin() + 50. * (t * 85.).sin();
+        phase += std::f64::consts::TAU * f / 24000.;
+        *y = ((*y as f64) * 0.08 + 0.31 * phase.sin() + 0.085 * (2. * phase).sin()) as f32;
+    }
+    let mut initial = None;
+    let result = fit(&x, Budget::K1, 48, &AtomicBool::new(false), |s| {
+        initial.get_or_insert(s.loss);
+    })
+    .unwrap();
+    assert!(result.loss <= initial.unwrap());
+    let y = synthesize(&result.patch);
+    assert!(result.patch.tones.iter().any(|tone| {
+        let low = tone.freq.iter().copied().fold(f32::INFINITY, f32::min);
+        let high = tone.freq.iter().copied().fold(0., f32::max);
+        high - low > 500. && tone.amp.iter().any(|a| *a > 0.1)
+    }));
+    // Check local energy on the known pitch contour, independent of the loss.
+    let mut power = 0.;
+    let mut total = 0.;
+    for (i, frame) in y.as_chunks::<240>().0.iter().enumerate() {
+        let t = (i as f64 + 0.5) * 0.01;
+        let f = 650. + 900. * (t * 4.).sin() + 50. * (t * 85.).sin();
+        let mut re = 0.;
+        let mut im = 0.;
+        for (k, &s) in frame.iter().enumerate() {
+            let (sin, cos) = (std::f64::consts::TAU * f * k as f64 / 24000.).sin_cos();
+            re += cos * s as f64;
+            im += sin * s as f64;
+            total += (s as f64).powi(2);
+        }
+        power += 2. * (re * re + im * im) / frame.len() as f64;
+    }
+    assert!(
+        power / total > 0.4,
+        "weak pitched component: {}",
+        power / total
+    );
+}
+
+#[test]
+fn noisy_input_stays_finite_at_the_duration_boundaries() {
+    for n in [2400, 119_905, 120_000] {
+        let x = noise(n).iter().map(|v| v * 0.12).collect::<Vec<_>>();
+        let result = fit(&x, Budget::K1, 0, &AtomicBool::new(false), |_| {}).unwrap();
+        assert!(result.loss.is_finite());
+        assert_eq!(result.patch.samples as usize, n);
+        assert!(result.patch.tones.is_empty());
+        assert!(encode(&result.patch).unwrap().len() <= 1024);
+    }
 }
