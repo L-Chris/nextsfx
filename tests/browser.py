@@ -57,28 +57,45 @@ def check(page, url, temp, full):
     expect(loc("#playB")).to_have_class("violet playing")
     loc("#playB").click()
     loc("#loop").click()
-    # Exercise the file picker and native drag/drop with a stereo MP3, then
-    # verify a bad file cannot replace the last usable result.
-    mp3 = ROOT / "tests/fixtures/button.mp3"
-    assert ".mp3" in loc("#file").get_attribute("accept")
-    loc("#file").set_input_files(mp3)
-    expect(loc("#title")).to_have_text(mp3.name, timeout=15000)
-    done()
-    expect(loc("#sourceSize")).to_have_text(f"{mp3.stat().st_size / 1024:.1f} KB")
-    assert download("sfx").read_bytes()[:4] == b"SFX\0"
-    with wave.open(str(download("wav"))) as pcm:
-        assert pcm.getframerate() == 24000 and pcm.getnframes() == 6240
-    page.evaluate("""array => {
-        const dataTransfer = new DataTransfer()
-        dataTransfer.items.add(new File([new Uint8Array(array)], 'drop.MP3', {type:'audio/mpeg'}))
-        window.dispatchEvent(new DragEvent('drop', {dataTransfer}))
-    }""", list(mp3.read_bytes()))
-    expect(loc("#title")).to_have_text("drop.MP3", timeout=15000)
-    done()
-    loc("#file").set_input_files({"name": "broken.mp3", "mimeType": "audio/mpeg", "buffer": b"bad"})
-    expect(loc("#notice")).to_contain_text("MP3", timeout=10000)
-    expect(loc("#title")).to_have_text("drop.MP3")
-    expect(loc("#playB")).to_be_enabled()
+    # The Vorbis fixture is exactly 100 ms. Some decoders return fewer
+    # samples than the minimum without accounting for the final granule.
+    for ext, drop_ext, mime, frames in (
+        ("mp3", "MP3", "audio/mpeg", 6240),
+        ("ogg", "OGA", "audio/ogg", 2400),
+        ("opus", "OGG", "audio/ogg", 6240),
+    ):
+        clip = ROOT / f"tests/fixtures/button.{ext}"
+        assert f".{ext}" in loc("#file").get_attribute("accept")
+        loc("#file").set_input_files(clip)
+        expect(loc("#title")).to_have_text(clip.name, timeout=15000)
+        done()
+        expect(loc("#sourceSize")).to_have_text(f"{clip.stat().st_size / 1024:.1f} KB")
+        assert download("sfx").read_bytes()[:4] == b"SFX\0"
+        with wave.open(str(download("wav"))) as pcm:
+            assert pcm.getframerate() == 24000 and pcm.getnframes() == frames
+            assert any(pcm.readframes(frames))
+        name = f"drop.{drop_ext}"
+        page.evaluate("""([array, name, type]) => {
+            const dataTransfer = new DataTransfer()
+            dataTransfer.items.add(new File([new Uint8Array(array)], name, {type}))
+            window.dispatchEvent(new DragEvent('drop', {dataTransfer}))
+        }""", [list(clip.read_bytes()), name, mime])
+        expect(loc("#title")).to_have_text(name, timeout=15000)
+        done()
+        # An invalid file must leave the last result playable.
+        loc("#file").set_input_files({
+            "name": f"broken.{ext}", "mimeType": mime, "buffer": clip.read_bytes()[:32]
+        })
+        expect(loc("#notice")).to_contain_text("MP3" if ext == "mp3" else "OGG", timeout=10000)
+        expect(loc("#title")).to_have_text(name)
+        expect(loc("#playB")).to_be_enabled()
+    loc("#loop").click()
+    loc("#playA").click()
+    expect(loc("#playA")).to_have_class("playing")
+    loc("#switch").click()
+    expect(loc("#playB")).to_have_class("violet playing")
+    loc("#playB").click()
+    loc("#loop").click()
     loc("#file").set_input_files(ROOT / "samples/metal.wav")
     expect(loc("#title")).to_have_text("metal.wav")
     done()

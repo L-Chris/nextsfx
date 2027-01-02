@@ -12,7 +12,7 @@ Turn short game sounds into tiny, editable synth patches. The [sample laser shot
 
 Simple tones and sweeps work best. Try the [button beep](https://l-chris.github.io/resfx/compare.html#button), then the [glass clink](https://l-chris.github.io/resfx/compare.html#glass). The difference is easier to hear as the glass rings out.
 
-resfx analyzes WAV and MP3 clips (**0.1–10 seconds**) locally in your browser. It approximates each sound with tones, noise and short bursts. You can export the settings as SFX or JSON, or render a WAV.
+resfx analyzes WAV, MP3 and OGG clips (**0.1–10 seconds**) locally in your browser. It approximates each sound with tones, noise and short bursts. You can export the settings as SFX or JSON, or render a WAV.
 
 ## 📦 How small?
 

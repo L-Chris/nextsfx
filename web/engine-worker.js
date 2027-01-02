@@ -24,7 +24,7 @@ function downmix(channels) {
   for (let i = 0; i < mono.length; i++) {
     let sum = 0
     for (let c = 0; c < channels.length; c++) sum += channels[c][i]
-    if (!Number.isFinite(sum)) throw Error('无法解码 MP3，请检查文件或尝试其他浏览器')
+    if (!Number.isFinite(sum)) throw '音频包含无效采样值'
     mono[i] = sum / channels.length
   }
   return mono

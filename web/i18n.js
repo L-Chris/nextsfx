@@ -113,7 +113,7 @@ const english = {
   合成耗时: 'Render time',
   '无法加载音频引擎，请刷新重试': 'Engine unavailable. Reload to retry.',
   '无法运行拟合，请刷新重试': 'Fitting failed. Reload to retry.',
-  '请选择 WAV、MP3、.sfx 或 JSON 文件': 'Choose a WAV, MP3, .sfx or JSON file.',
+  '请选择 WAV、MP3、OGG、.sfx 或 JSON 文件': 'Choose a WAV, MP3, OGG, .sfx or JSON file.',
   '文件过大，请检查时长或参数预算': 'File too large. Check the duration or patch size.',
   无法加载音效: 'Unable to load sound',
   重试: 'Retry',
@@ -121,7 +121,10 @@ const english = {
   无法读取参数文件: 'Invalid or incomplete patch',
   '无法解码 MP3，请检查文件或尝试其他浏览器':
     'Cannot decode MP3. Check the file or try another browser.',
-  'MP3 解码后的时长需在 0.1 到 10 秒之间': 'Decoded MP3 audio must be between 0.1 and 10 seconds.',
+  '无法解码 OGG，请检查文件是否为 Vorbis 或 Opus，或尝试其他浏览器':
+    'Cannot decode OGG. Check that the file uses Vorbis or Opus, or try another browser.',
+  '音频解码后的时长需在 0.1 到 10 秒之间': 'Decoded audio must be between 0.1 and 10 seconds.',
+  音频包含无效采样值: 'Audio contains invalid samples.',
   无法读取音频: 'Cannot read this WAV. Use 0.1–10 seconds of PCM audio.',
   松开以导入音效或参数: 'Drop to import audio or a patch',
 }

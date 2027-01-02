@@ -12,7 +12,7 @@
 
 简单的提示音和连续扫频通常更接近原声。先听[按钮提示音](https://l-chris.github.io/resfx/compare.html#button)，再听[玻璃碰撞](https://l-chris.github.io/resfx/compare.html#glass)，后者的余音更容易听出差别。
 
-resfx 在浏览器本地分析 **0.1～10 秒的 WAV 或 MP3**，用正弦波、噪声和短促的瞬态近似还原音色。可导出 SFX 或 JSON 参数，也可把合成结果保存为 WAV。
+resfx 在浏览器本地分析 **0.1～10 秒的 WAV、MP3 或 OGG**，用正弦波、噪声和短促的瞬态近似还原音色。可导出 SFX 或 JSON 参数，也可把合成结果保存为 WAV。
 
 ## 📦 能省多少空间？
 
